@@ -138,6 +138,14 @@ constexpr uint8_t AUTOTUNE_MAX_CYCLES = 16;
 // under which oscillation is considered stable enough to conclude.
 constexpr float AUTOTUNE_CONVERGENCE_TOLERANCE = 0.15f;
 
+// ---- Setpoint schedule ----
+// Hard compile-time cap on stored intervals (bounds Schedule's static
+// array - 9 bytes of RAM each). Reported to the panel in the config echo.
+constexpr uint8_t SCHEDULE_MAX_SEGMENTS = 64;
+// Longest single interval, in seconds (1000 hours). Keeps the total across
+// SCHEDULE_MAX_SEGMENTS intervals well inside a uint32_t.
+constexpr uint32_t SCHEDULE_MAX_SEGMENT_S = 3600000UL;
+
 } // namespace Config
 
 #endif // CONFIG_H

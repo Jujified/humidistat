@@ -73,6 +73,29 @@ bool SerialProtocol::parseLine(const char *line, Command &outCmd) {
     outCmd.relayOutput = doc["relayOutput"] | 0.0f;
   } else if (strcmp(cmd, "abortAutotune") == 0) {
     outCmd.type = CMD_ABORT_AUTOTUNE;
+  } else if (strcmp(cmd, "schedClear") == 0) {
+    outCmd.type = CMD_SCHED_CLEAR;
+  } else if (strcmp(cmd, "schedAdd") == 0) {
+    outCmd.type = CMD_SCHED_ADD;
+    // A missing index defaults to one that Schedule::setSegment() rejects.
+    outCmd.index = doc["i"] | (uint8_t)255;
+    outCmd.durationS = doc["dur"] | 0UL;
+    outCmd.value = doc["rh"] | 0.0f;
+    outCmd.ramp = doc["ramp"] | false;
+  } else if (strcmp(cmd, "schedStart") == 0) {
+    outCmd.type = CMD_SCHED_START;
+    outCmd.count = doc["n"] | (uint8_t)0;
+    long passes = doc["passes"] | 1L;
+    outCmd.passes = (passes < 0L) ? 0 : ((passes > 65535L) ? 65535U : (uint16_t)passes);
+    outCmd.hasEndRh = doc["endRh"].is<float>();
+    outCmd.endRh = doc["endRh"] | 0.0f;
+    outCmd.offsetS = doc["at"] | 0UL;
+    outCmd.hasFromRh = doc["from"].is<float>();
+    outCmd.fromRh = doc["from"] | 0.0f;
+  } else if (strcmp(cmd, "schedStop") == 0) {
+    outCmd.type = CMD_SCHED_STOP;
+  } else if (strcmp(cmd, "schedGet") == 0) {
+    outCmd.type = CMD_SCHED_GET;
   } else {
     outCmd.type = CMD_NONE;
     return false;
@@ -96,7 +119,8 @@ void SerialProtocol::sendTelemetry(unsigned long t, float rh, float setpoint,
 
 void SerialProtocol::sendConfig(float kp, float ki, float kd, float calOffset,
                                  float calSlope, unsigned long minOnMs,
-                                 unsigned long minOffMs, unsigned long windowMs) {
+                                 unsigned long minOffMs, unsigned long windowMs,
+                                 uint8_t scheduleMaxSegments) {
   JsonDocument doc;
   doc["type"] = "config";
   doc["kp"] = kp;
@@ -107,6 +131,7 @@ void SerialProtocol::sendConfig(float kp, float ki, float kd, float calOffset,
   doc["minOnMs"] = minOnMs;
   doc["minOffMs"] = minOffMs;
   doc["windowMs"] = windowMs;
+  doc["schedMax"] = scheduleMaxSegments;
   serializeJson(doc, Serial);
   Serial.println();
 }
@@ -139,6 +164,38 @@ void SerialProtocol::sendAutotuneResult(bool success, float ku, float pu, float 
   } else {
     doc["reason"] = reason;
   }
+  serializeJson(doc, Serial);
+  Serial.println();
+}
+
+void SerialProtocol::sendScheduleAck(const char *cmd, bool ok, uint8_t index,
+                                      uint8_t count, const char *reason) {
+  JsonDocument doc;
+  doc["type"] = "schedAck";
+  doc["cmd"] = cmd;
+  doc["ok"] = ok;
+  doc["i"] = index;
+  doc["n"] = count;
+  if (!ok) {
+    doc["reason"] = reason;
+  }
+  serializeJson(doc, Serial);
+  Serial.println();
+}
+
+void SerialProtocol::sendScheduleStatus(const char *state, uint8_t segment,
+                                         uint8_t count, unsigned long remainingS,
+                                         unsigned long pass, unsigned int passes,
+                                         unsigned long elapsedS) {
+  JsonDocument doc;
+  doc["type"] = "sched";
+  doc["state"] = state;
+  doc["seg"] = segment;
+  doc["n"] = count;
+  doc["rem"] = remainingS;
+  doc["pass"] = pass;
+  doc["passes"] = passes;
+  doc["el"] = elapsedS;
   serializeJson(doc, Serial);
   Serial.println();
 }

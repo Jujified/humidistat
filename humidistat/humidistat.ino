@@ -14,10 +14,12 @@
 #include "HumiditySensor.h"
 #include "SerialProtocol.h"
 #include "Autotune.h"
+#include "Schedule.h"
 
 enum SetpointMode {
   MODE_CONSTANT,
-  MODE_STREAM
+  MODE_STREAM,
+  MODE_SCHEDULE
 };
 
 enum OperatingMode {
@@ -32,6 +34,7 @@ SolenoidActuator valve(Config::SOLENOID_PIN, Config::PWM_WINDOW_MS,
 HumiditySensor sensor(Config::HUMIDITY_SENSOR_PIN, Config::SENSOR_VSUPPLY);
 SerialProtocol proto;
 Autotune autotune;
+Schedule schedule;
 
 SetpointMode setpointMode = MODE_CONSTANT;
 OperatingMode opMode = OP_NORMAL;
@@ -53,6 +56,9 @@ void saveSetpointIfChanged(float setpoint);
 void sendConfigEcho();
 void handleCommand(const Command &cmd);
 void finishAutotune();
+void runScheduleTick(unsigned long now);
+void stopSchedule();
+void sendScheduleStatus();
 
 void setup() {
   proto.begin(Config::SERIAL_BAUD);
@@ -70,10 +76,10 @@ void loop() {
 
   // Safety: a stale browser-driven setpoint stream, or a stale connection
   // during an autotune run, fails toward dry rather than holding/continuing
-  // indefinitely. Constant-setpoint mode has no such timeout — it's meant
-  // to keep holding a fixed target standalone. Re-evaluated every loop
-  // iteration (not gated by the control-loop cadence below) so the fault
-  // engages promptly.
+  // indefinitely. Constant-setpoint and schedule modes have no such
+  // timeout — they're meant to keep running standalone. Re-evaluated every
+  // loop iteration (not gated by the control-loop cadence below) so the
+  // fault engages promptly.
   commFault = ((setpointMode == MODE_STREAM) || (opMode == OP_AUTOTUNE)) &&
               ((millis() - proto.lastMessageMillis()) > Config::SERIAL_TIMEOUT_MS);
   if (commFault) {
@@ -111,6 +117,12 @@ void loop() {
         }
       }
     } else {
+      if (setpointMode == MODE_SCHEDULE) {
+        // The schedule clock keeps running through a sensor fault; only the
+        // valve is held safe below.
+        runScheduleTick(now);
+      }
+
       bool faulted = sensorFault || commFault;
       if (faulted) {
         valve.forceSafeState();
@@ -140,6 +152,7 @@ void handleCommand(const Command &cmd) {
       break;
 
     case CMD_SET_SETPOINT:
+      stopSchedule(); // an explicit setpoint overrides a running schedule
       if (setpointMode != MODE_CONSTANT) {
         pid.reset();
       }
@@ -149,6 +162,7 @@ void handleCommand(const Command &cmd) {
       break;
 
     case CMD_SET_SETPOINT_STREAM:
+      stopSchedule();
       if (setpointMode != MODE_STREAM) {
         pid.reset();
       }
@@ -168,6 +182,7 @@ void handleCommand(const Command &cmd) {
 
     case CMD_START_AUTOTUNE:
       if (opMode != OP_AUTOTUNE) {
+        stopSchedule(); // autotune takes over the valve
         autotune.begin(cmd.value, cmd.hysteresis, cmd.relayOutput,
                         Config::AUTOTUNE_DEFAULT_CYCLES_TO_AVERAGE,
                         Config::AUTOTUNE_DEFAULT_MAX_CYCLES);
@@ -182,6 +197,49 @@ void handleCommand(const Command &cmd) {
         autotune.abort("aborted by operator");
         finishAutotune();
       }
+      break;
+
+    case CMD_SCHED_CLEAR:
+      stopSchedule();
+      schedule.clear();
+      proto.sendScheduleAck("clear", true, 0, schedule.count(), "");
+      break;
+
+    case CMD_SCHED_ADD: {
+      bool ok = schedule.setSegment(cmd.index, cmd.durationS, cmd.value, cmd.ramp);
+      proto.sendScheduleAck("add", ok, cmd.index, schedule.count(),
+                             schedule.isRunning() ? "schedule is running"
+                                                  : "bad interval");
+      break;
+    }
+
+    case CMD_SCHED_START:
+      if (opMode == OP_AUTOTUNE) {
+        proto.sendScheduleAck("start", false, 0, schedule.count(), "autotune is running");
+      } else if (cmd.count == 0 || cmd.count != schedule.count()) {
+        // The panel says how many intervals it uploaded; refuse to run a
+        // list that doesn't match rather than a truncated one.
+        proto.sendScheduleAck("start", false, 0, schedule.count(), "interval count mismatch");
+      } else {
+        // No pid.reset() here: the first interval is just a setpoint change,
+        // and keeping the integral avoids a bump when starting from steady
+        // state.
+        unsigned long now = millis();
+        schedule.start(cmd.passes, cmd.hasFromRh ? cmd.fromRh : currentSetpoint,
+                        cmd.hasEndRh, cmd.endRh, cmd.offsetS, now);
+        setpointMode = MODE_SCHEDULE;
+        proto.sendScheduleAck("start", true, 0, schedule.count(), "");
+        runScheduleTick(now);
+      }
+      break;
+
+    case CMD_SCHED_STOP:
+      stopSchedule();
+      proto.sendScheduleAck("stop", true, 0, schedule.count(), "");
+      break;
+
+    case CMD_SCHED_GET:
+      sendScheduleStatus();
       break;
 
     case CMD_PING:
@@ -214,6 +272,38 @@ void finishAutotune() {
   pid.reset();
 }
 
+// Advances a running schedule and adopts its setpoint. When the run ends
+// the device simply carries on holding the end value as an ordinary
+// constant setpoint (persisted, so it also survives a reset).
+void runScheduleTick(unsigned long now) {
+  currentSetpoint = schedule.update(now);
+  if (!schedule.isRunning()) {
+    setpointMode = MODE_CONSTANT;
+    saveSetpointIfChanged(currentSetpoint);
+  }
+  sendScheduleStatus();
+}
+
+// Ends a running schedule early and falls back to holding the current
+// setpoint in constant mode. No-op when no schedule is running.
+void stopSchedule() {
+  if (setpointMode != MODE_SCHEDULE) {
+    return;
+  }
+  schedule.stop();
+  setpointMode = MODE_CONSTANT;
+  saveSetpointIfChanged(currentSetpoint);
+  sendScheduleStatus();
+}
+
+void sendScheduleStatus() {
+  const char *state = schedule.isRunning() ? "run"
+                      : (schedule.isDone() ? "done" : "idle");
+  proto.sendScheduleStatus(state, schedule.currentSegment(), schedule.count(),
+                            schedule.remainingInSegmentS(), schedule.currentPass(),
+                            schedule.passes(), schedule.elapsedS());
+}
+
 void sendConfigEcho() {
   float kp, ki, kd;
   pid.getGains(kp, ki, kd);
@@ -221,7 +311,7 @@ void sendConfigEcho() {
   sensor.getCalibration(calOffset, calSlope);
   proto.sendConfig(kp, ki, kd, calOffset, calSlope,
                     Config::VALVE_MIN_ON_MS, Config::VALVE_MIN_OFF_MS,
-                    Config::PWM_WINDOW_MS);
+                    Config::PWM_WINDOW_MS, Config::SCHEDULE_MAX_SEGMENTS);
 }
 
 void loadConfigFromEEPROM() {
