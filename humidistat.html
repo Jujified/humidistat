@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Humidistat Control Panel</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.js"></script>
+<style>
+  :root {
+    --bg: #14181d;
+    --panel: #1c2229;
+    --panel-border: #2c343d;
+    --text: #e7ecf1;
+    --muted: #8b98a5;
+    --accent: #5aa9e6;
+    --accent2: #6bcf7f;
+    --danger: #e6615a;
+    --input-bg: #10151a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  header h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  header .sub {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .conn-badge {
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #3a2323;
+    color: var(--danger);
+    border: 1px solid #5a3030;
+  }
+  .conn-badge.connected {
+    background: #1f3a28;
+    color: var(--accent2);
+    border-color: #2f5a3a;
+  }
+  main.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .panel.wide {
+    grid-column: 1 / -1;
+  }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 14px 0;
+  }
+  .panel h3 {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 14px 0 8px 0;
+    font-weight: 500;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  label.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  input[type="number"], input[type="text"] {
+    background: var(--input-bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+    width: 100%;
+  }
+  input[type="text"]#inExpr {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  button {
+    background: #263140;
+    border: 1px solid #384656;
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #2f3d4f; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0d1720; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #6cb6ec; }
+  button.danger { background: #4a2323; border-color: #6a3232; color: #ffb3ae; }
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-row button { font-size: 12px; padding: 5px 10px; }
+  .confirm-note {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .stat {
+    background: var(--input-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat .label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .stat .value {
+    display: block;
+    font-size: 20px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .stat .value.fault { color: var(--danger); }
+  .stat .value.ok { color: var(--accent2); }
+  .chart-wrap {
+    position: relative;
+    height: 340px;
+  }
+  .panel-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .stream-status {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Humidistat Control Panel</h1>
+    <div class="sub">Time-proportioning RH control — USB Serial / Web Serial API</div>
+  </div>
+  <div class="conn-badge" id="connBadge">Disconnected</div>
+</header>
+
+<main class="grid">
+
+  <section class="panel" id="panel-connection">
+    <h2>Connection</h2>
+    <div class="row">
+      <button class="primary" id="btnConnect">Connect</button>
+      <button class="danger" id="btnDisconnect" disabled>Disconnect</button>
+    </div>
+    <div class="confirm-note" id="connDetail">No port selected.</div>
+  </section>
+
+  <section class="panel" id="panel-status">
+    <h2>Status</h2>
+    <div class="stat-grid">
+      <div class="stat"><span class="label">Actual RH</span><span class="value" id="statRH">—</span></div>
+      <div class="stat"><span class="label">Setpoint</span><span class="value" id="statSetpoint">—</span></div>
+      <div class="stat"><span class="label">Valve duty (% wet)</span><span class="value" id="statOutput">—</span></div>
+      <div class="stat"><span class="label">Fault</span><span class="value ok" id="statFault">—</span></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-tuning">
+    <h2>Tuning (PID)</h2>
+    <label class="field">Kp
+      <input type="number" id="inKp" step="0.01" value="4.0">
+    </label>
+    <label class="field">Ki
+      <input type="number" id="inKi" step="0.01" value="0.15">
+    </label>
+    <label class="field">Kd
+      <input type="number" id="inKd" step="0.01" value="0.0">
+    </label>
+    <div class="panel-actions">
+      <button class="primary" id="btnApplyGains" disabled>Apply</button>
+    </div>
+    <div class="confirm-note" id="gainsConfirm">Not yet confirmed by device.</div>
+
+    <h3>Autotune (relay feedback)</h3>
+    <label class="field">Setpoint (%RH)
+      <input type="number" id="inAutotuneSetpoint" step="0.1" value="50">
+    </label>
+    <label class="field">Hysteresis (%RH)
+      <input type="number" id="inAutotuneHysteresis" step="0.1" value="1.5">
+    </label>
+    <label class="field">Relay half-amplitude (duty units, swings 50±this)
+      <input type="number" id="inAutotuneRelay" step="1" value="50">
+    </label>
+    <div class="row">
+      <button class="primary" id="btnStartAutotune" disabled>Start Autotune</button>
+      <button class="danger" id="btnStopAutotune" disabled>Stop</button>
+    </div>
+    <div class="stream-status" id="autotuneStatus">Autotune idle.</div>
+
+    <div id="autotuneResultCard" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--panel-border);">
+      <h3 style="margin-top:0;">Autotune Result</h3>
+      <div class="confirm-note" id="autotuneResultText"></div>
+      <div class="panel-actions">
+        <button class="primary" id="btnApplyAutotuneGains">Apply These Gains</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-calibration">
+    <h2>Sensor Calibration</h2>
+    <label class="field">Zero-offset voltage (mV at 0% RH)
+      <input type="number" id="inCalOffset" step="0.1" value="0">
+    </label>
+    <label class="field">Slope (mV per %RH)
+      <input type="number" id="inCalSlope" step="0.1" value="0">
+    </label>
+    <div class="panel-actions">
+      <button class="primary" id="btnApplyCal" disabled>Apply</button>
+    </div>
+    <div class="confirm-note" id="calConfirm">Not yet confirmed by device. Enter the values from this sensor's individual calibration slip — a slope of 0 makes the device fall back to the generic datasheet curve.</div>
+  </section>
+
+  <section class="panel" id="panel-setpoint">
+    <h2>Setpoint</h2>
+
+    <h3>Constant</h3>
+    <div class="row">
+      <input type="number" id="inConstantSetpoint" step="0.1" value="50">
+      <button class="primary" id="btnSetConstant" disabled>Set</button>
+    </div>
+
+    <h3>Function h(t)</h3>
+    <input type="text" id="inExpr" value="50 + 20*sin(t/30)">
+    <div class="preset-row">
+      <button data-preset="ramp" id="btnPresetRamp">Linear ramp</button>
+      <button data-preset="sine" id="btnPresetSine">Sine wave</button>
+      <button data-preset="step" id="btnPresetStep">Step / floor</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnStartStream" disabled>Start</button>
+      <button class="danger" id="btnStopStream" disabled>Stop</button>
+    </div>
+    <div class="stream-status" id="streamStatus">Stream inactive.</div>
+  </section>
+
+  <section class="panel wide" id="panel-graph">
+    <h2>Live Graph — Setpoint vs Actual RH</h2>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="panel-actions">
+      <button id="btnExport">Export CSV</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- Constants ----
+  const BAUD_RATE = 115200;
+  const MAX_GRAPH_POINTS = 240;
+  const STREAM_EVAL_INTERVAL_MS = 1000;
+
+  // ---- DOM refs ----
+  const connBadge = document.getElementById('connBadge');
+  const connDetail = document.getElementById('connDetail');
+  const btnConnect = document.getElementById('btnConnect');
+  const btnDisconnect = document.getElementById('btnDisconnect');
+
+  const statRH = document.getElementById('statRH');
+  const statSetpoint = document.getElementById('statSetpoint');
+  const statOutput = document.getElementById('statOutput');
+  const statFault = document.getElementById('statFault');
+
+  const inKp = document.getElementById('inKp');
+  const inKi = document.getElementById('inKi');
+  const inKd = document.getElementById('inKd');
+  const btnApplyGains = document.getElementById('btnApplyGains');
+  const gainsConfirm = document.getElementById('gainsConfirm');
+
+  const inCalOffset = document.getElementById('inCalOffset');
+  const inCalSlope = document.getElementById('inCalSlope');
+  const btnApplyCal = document.getElementById('btnApplyCal');
+  const calConfirm = document.getElementById('calConfirm');
+
+  const inConstantSetpoint = document.getElementById('inConstantSetpoint');
+  const btnSetConstant = document.getElementById('btnSetConstant');
+
+  const inExpr = document.getElementById('inExpr');
+  const btnStartStream = document.getElementById('btnStartStream');
+  const btnStopStream = document.getElementById('btnStopStream');
+  const streamStatus = document.getElementById('streamStatus');
+
+  const btnExport = document.getElementById('btnExport');
+
+  const inAutotuneSetpoint = document.getElementById('inAutotuneSetpoint');
+  const inAutotuneHysteresis = document.getElementById('inAutotuneHysteresis');
+  const inAutotuneRelay = document.getElementById('inAutotuneRelay');
+  const btnStartAutotune = document.getElementById('btnStartAutotune');
+  const btnStopAutotune = document.getElementById('btnStopAutotune');
+  const autotuneStatusEl = document.getElementById('autotuneStatus');
+  const autotuneResultCard = document.getElementById('autotuneResultCard');
+  const autotuneResultText = document.getElementById('autotuneResultText');
+  const btnApplyAutotuneGains = document.getElementById('btnApplyAutotuneGains');
+
+  // ---- Serial state ----
+  let port = null;
+  let reader = null;
+  let readableStreamClosed = null;
+  let connected = false;
+
+  // ---- Setpoint-stream (h(t)) state ----
+  let streamTimer = null;
+  let streamCompiled = null;
+  let streamStartMs = null;
+
+  // ---- Autotune state ----
+  const AUTOTUNE_PING_INTERVAL_MS = 3000; // well under the device's 10s comm-timeout
+  let autotuneRunning = false;
+  let lastAutotuneResult = null;
+  let autotunePingTimer = null;
+
+  // ---- Telemetry log for graph + CSV export ----
+  const dataLog = [];
+  let t0 = null;
+
+  // ---- Chart ----
+  const chart = new Chart(document.getElementById('chart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Setpoint (%RH)',
+          data: [],
+          borderColor: '#5aa9e6',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.15,
+        },
+        {
+          label: 'Actual RH (%RH)',
+          data: [],
+          borderColor: '#6bcf7f',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.15,
+        },
+      ],
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { title: { display: true, text: 'Time (s)', color: '#8b98a5' }, ticks: { color: '#8b98a5', maxTicksLimit: 8 }, grid: { color: '#2c343d' } },
+        y: { title: { display: true, text: '%RH', color: '#8b98a5' }, min: 0, max: 100, ticks: { color: '#8b98a5' }, grid: { color: '#2c343d' } },
+      },
+      plugins: { legend: { labels: { color: '#e7ecf1' } } },
+    },
+  });
+
+  // ---- UI helpers ----
+  function setConnectedUI(isConnected) {
+    connected = isConnected;
+    connBadge.textContent = isConnected ? 'Connected' : 'Disconnected';
+    connBadge.classList.toggle('connected', isConnected);
+    btnConnect.disabled = isConnected;
+    btnDisconnect.disabled = !isConnected;
+    btnApplyCal.disabled = !isConnected;
+    btnStartAutotune.disabled = !isConnected || autotuneRunning;
+    if (!isConnected) {
+      stopStream();
+      if (autotuneRunning) {
+        setAutotuneRunningUI(false);
+        autotuneStatusEl.textContent = 'Autotune interrupted by disconnect.';
+      }
+    }
+    setAutotuneRunningUI(autotuneRunning); // re-derive the gated controls below
+  }
+
+  // While autotune is running, disable the manual gain/setpoint controls so
+  // the operator can't send conflicting commands mid-run (per spec).
+  function setAutotuneRunningUI(running) {
+    autotuneRunning = running;
+    btnStartAutotune.disabled = !connected || running;
+    btnStopAutotune.disabled = !running;
+
+    inKp.disabled = running;
+    inKi.disabled = running;
+    inKd.disabled = running;
+    btnApplyGains.disabled = running || !connected;
+
+    inConstantSetpoint.disabled = running;
+    btnSetConstant.disabled = running || !connected;
+    inExpr.disabled = running;
+    btnStartStream.disabled = running || !connected || streamTimer !== null;
+
+    if (running) {
+      autotuneResultCard.style.display = 'none';
+      // The device aborts autotune if it goes 10s without receiving any
+      // message at all (comm-timeout safety, same watchdog as h(t)
+      // streaming). Unlike streaming, autotune has nothing to naturally
+      // send every tick, so keep it alive with periodic pings for the
+      // duration of the run.
+      if (autotunePingTimer === null) {
+        autotunePingTimer = setInterval(() => sendCommand({ cmd: 'ping' }), AUTOTUNE_PING_INTERVAL_MS);
+      }
+    } else if (autotunePingTimer !== null) {
+      clearInterval(autotunePingTimer);
+      autotunePingTimer = null;
+    }
+  }
+
+  function updateStatus(msg) {
+    statRH.textContent = msg.rh.toFixed(1) + ' %';
+    statSetpoint.textContent = msg.setpoint.toFixed(1) + ' %';
+    statOutput.textContent = msg.output.toFixed(0) + ' %';
+    statFault.textContent = msg.fault ? 'FAULT' : 'OK';
+    statFault.classList.toggle('fault', !!msg.fault);
+    statFault.classList.toggle('ok', !msg.fault);
+  }
+
+  function updateConfigUI(msg) {
+    inKp.value = msg.kp;
+    inKi.value = msg.ki;
+    inKd.value = msg.kd;
+    gainsConfirm.textContent =
+      'Confirmed by device: Kp=' + msg.kp + ', Ki=' + msg.ki + ', Kd=' + msg.kd + '.';
+
+    inCalOffset.value = msg.calOffset;
+    inCalSlope.value = msg.calSlope;
+    calConfirm.textContent =
+      'Confirmed by device: offset=' + msg.calOffset + ' mV, slope=' + msg.calSlope +
+      ' mV/%RH. PWM window=' + msg.windowMs + 'ms, min on/off=' + msg.minOnMs + '/' +
+      msg.minOffMs + 'ms.';
+  }
+
+  function pushChartPoint(tMs, setpoint, rh) {
+    if (t0 === null) t0 = tMs;
+    const elapsedS = (tMs - t0) / 1000;
+
+    chart.data.labels.push(elapsedS.toFixed(1));
+    chart.data.datasets[0].data.push(setpoint);
+    chart.data.datasets[1].data.push(rh);
+
+    if (chart.data.labels.length > MAX_GRAPH_POINTS) {
+      chart.data.labels.shift();
+      chart.data.datasets[0].data.shift();
+      chart.data.datasets[1].data.shift();
+    }
+    chart.update('none');
+  }
+
+  function pushTelemetry(msg) {
+    dataLog.push({ t: msg.t, setpoint: msg.setpoint, rh: msg.rh, output: msg.output });
+    pushChartPoint(msg.t, msg.setpoint, msg.rh);
+  }
+
+  function pushAutotuneStatus(msg) {
+    autotuneStatusEl.textContent =
+      'Running — cycle ' + msg.cycle + ', RH ' + msg.rh.toFixed(1) + '% (target ' +
+      msg.setpoint.toFixed(1) + '%)';
+    // Reuse the existing chart so the operator can watch the oscillation
+    // develop; not added to the CSV log, which is scoped to normal-mode
+    // telemetry (duty isn't meaningful during relay driving).
+    pushChartPoint(msg.t, msg.setpoint, msg.rh);
+  }
+
+  function showAutotuneResult(msg) {
+    setAutotuneRunningUI(false);
+    if (msg.success) {
+      lastAutotuneResult = msg;
+      autotuneStatusEl.textContent = 'Autotune complete.';
+      autotuneResultText.innerHTML =
+        'Ku = ' + msg.ku.toFixed(3) + ', Pu = ' + msg.pu.toFixed(1) + ' s<br>' +
+        'Kp = ' + msg.kp.toFixed(3) + ', Ki = ' + msg.ki.toFixed(4) +
+        ', Kd = ' + msg.kd.toFixed(3);
+      autotuneResultCard.style.display = 'block';
+    } else {
+      lastAutotuneResult = null;
+      autotuneStatusEl.textContent = 'Autotune failed: ' + msg.reason;
+      autotuneResultCard.style.display = 'none';
+    }
+  }
+
+  // ---- Serial I/O ----
+  async function sendCommand(obj) {
+    if (!port || !port.writable) return;
+    const writer = port.writable.getWriter();
+    try {
+      const encoder = new TextEncoder();
+      await writer.write(encoder.encode(JSON.stringify(obj) + '\n'));
+    } finally {
+      writer.releaseLock();
+    }
+  }
+
+  function handleLine(line) {
+    line = line.trim();
+    if (!line) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch (e) {
+      return; // ignore malformed/partial lines
+    }
+    if (msg.type === 'telemetry') {
+      updateStatus(msg);
+      pushTelemetry(msg);
+    } else if (msg.type === 'config') {
+      updateConfigUI(msg);
+    } else if (msg.type === 'autotune') {
+      pushAutotuneStatus(msg);
+    } else if (msg.type === 'autotuneResult') {
+      showAutotuneResult(msg);
+    }
+  }
+
+  async function readLoop() {
+    const textDecoder = new TextDecoderStream();
+    readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
+    reader = textDecoder.readable.getReader();
+    let buffer = '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) handleLine(line);
+      }
+    } catch (err) {
+      console.error('Read loop ended:', err);
+    } finally {
+      try { reader.releaseLock(); } catch (e) { /* already released */ }
+    }
+  }
+
+  async function connectSerial() {
+    if (!('serial' in navigator)) {
+      alert('Web Serial API is not available in this browser. Use Chrome or Edge.');
+      return;
+    }
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: BAUD_RATE });
+      setConnectedUI(true);
+      connDetail.textContent = 'Port open at ' + BAUD_RATE + ' baud.';
+      readLoop();
+      await sendCommand({ cmd: 'getConfig' });
+    } catch (err) {
+      console.error(err);
+      connDetail.textContent = 'Connection failed: ' + err.message;
+    }
+  }
+
+  async function disconnectSerial() {
+    try {
+      if (reader) {
+        await reader.cancel().catch(() => {});
+      }
+      if (readableStreamClosed) {
+        await readableStreamClosed.catch(() => {});
+      }
+      if (port) {
+        await port.close();
+      }
+    } catch (err) {
+      console.error('Error during disconnect:', err);
+    } finally {
+      port = null;
+      reader = null;
+      readableStreamClosed = null;
+      setConnectedUI(false);
+      connDetail.textContent = 'Disconnected.';
+    }
+  }
+
+  if ('serial' in navigator) {
+    navigator.serial.addEventListener('disconnect', (event) => {
+      if (event.target === port) {
+        port = null;
+        reader = null;
+        setConnectedUI(false);
+        connDetail.textContent = 'Device unplugged.';
+      }
+    });
+  }
+
+  // ---- Setpoint: constant mode ----
+  btnSetConstant.addEventListener('click', () => {
+    stopStream();
+    const value = parseFloat(inConstantSetpoint.value);
+    if (Number.isNaN(value)) return;
+    sendCommand({ cmd: 'setSetpoint', value });
+  });
+
+  // ---- Setpoint: h(t) stream mode ----
+  function applyPreset(name) {
+    if (name === 'ramp') inExpr.value = '20 + 0.5*t';
+    else if (name === 'sine') inExpr.value = '50 + 20*sin(t/30)';
+    else if (name === 'step') inExpr.value = 'floor(t/60)*10 % 100';
+  }
+  document.getElementById('btnPresetRamp').addEventListener('click', () => applyPreset('ramp'));
+  document.getElementById('btnPresetSine').addEventListener('click', () => applyPreset('sine'));
+  document.getElementById('btnPresetStep').addEventListener('click', () => applyPreset('step'));
+
+  function startStream() {
+    let compiled;
+    try {
+      compiled = math.compile(inExpr.value);
+      const testVal = compiled.evaluate({ t: 0 });
+      if (typeof testVal !== 'number' || Number.isNaN(testVal)) {
+        throw new Error('expression did not evaluate to a number');
+      }
+    } catch (err) {
+      alert('Invalid h(t) expression: ' + err.message);
+      return;
+    }
+
+    streamCompiled = compiled;
+    streamStartMs = Date.now();
+    btnStartStream.disabled = true;
+    btnStopStream.disabled = false;
+    streamStatus.textContent = 'Streaming h(t) = ' + inExpr.value;
+
+    const tick = () => {
+      const t = (Date.now() - streamStartMs) / 1000;
+      let value;
+      try {
+        value = streamCompiled.evaluate({ t });
+      } catch (err) {
+        streamStatus.textContent = 'Expression error at t=' + t.toFixed(1) + ': ' + err.message;
+        return;
+      }
+      if (typeof value === 'number' && !Number.isNaN(value)) {
+        sendCommand({ cmd: 'setSetpointStream', value });
+      }
+    };
+
+    tick();
+    streamTimer = setInterval(tick, STREAM_EVAL_INTERVAL_MS);
+  }
+
+  function stopStream() {
+    if (streamTimer !== null) {
+      clearInterval(streamTimer);
+      streamTimer = null;
+      streamStatus.textContent = 'Stream stopped.';
+    }
+    btnStartStream.disabled = !connected;
+    btnStopStream.disabled = true;
+  }
+
+  btnStartStream.addEventListener('click', startStream);
+  btnStopStream.addEventListener('click', stopStream);
+
+  // ---- Tuning / calibration apply ----
+  btnApplyGains.addEventListener('click', () => {
+    const kp = parseFloat(inKp.value);
+    const ki = parseFloat(inKi.value);
+    const kd = parseFloat(inKd.value);
+    if ([kp, ki, kd].some(Number.isNaN)) return;
+    gainsConfirm.textContent = 'Applying…';
+    sendCommand({ cmd: 'setGains', kp, ki, kd });
+  });
+
+  btnApplyCal.addEventListener('click', () => {
+    const offset = parseFloat(inCalOffset.value);
+    const slope = parseFloat(inCalSlope.value);
+    if ([offset, slope].some(Number.isNaN)) return;
+    calConfirm.textContent = 'Applying…';
+    sendCommand({ cmd: 'setCalibration', offset, slope });
+  });
+
+  // ---- Autotune ----
+  btnStartAutotune.addEventListener('click', () => {
+    stopStream(); // don't run h(t) streaming and autotune at the same time
+    const setpoint = parseFloat(inAutotuneSetpoint.value);
+    const hysteresis = parseFloat(inAutotuneHysteresis.value);
+    const relayOutput = parseFloat(inAutotuneRelay.value);
+    if ([setpoint, hysteresis, relayOutput].some(Number.isNaN)) return;
+
+    setAutotuneRunningUI(true);
+    autotuneStatusEl.textContent = 'Starting autotune…';
+    sendCommand({ cmd: 'startAutotune', value: setpoint, hysteresis, relayOutput });
+  });
+
+  btnStopAutotune.addEventListener('click', () => {
+    sendCommand({ cmd: 'abortAutotune' });
+  });
+
+  btnApplyAutotuneGains.addEventListener('click', () => {
+    if (!lastAutotuneResult) return;
+    inKp.value = lastAutotuneResult.kp;
+    inKi.value = lastAutotuneResult.ki;
+    inKd.value = lastAutotuneResult.kd;
+    btnApplyGains.click(); // reuse the existing setGains flow, not auto-sent
+  });
+
+  // ---- CSV export ----
+  btnExport.addEventListener('click', () => {
+    const rows = ['timestamp_ms,setpoint_rh,actual_rh,output_duty_pct'];
+    for (const d of dataLog) {
+      rows.push([d.t, d.setpoint, d.rh, d.output].join(','));
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'humidistat_log_' + Date.now() + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  // ---- Connect / disconnect buttons ----
+  btnConnect.addEventListener('click', connectSerial);
+  btnDisconnect.addEventListener('click', disconnectSerial);
+
+  setConnectedUI(false);
+})();
+</script>
+
+</body>
+</html>
