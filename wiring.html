@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Humidistat Wiring</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel-border: #d5dbe1;
+    --text: #1b2228;
+    --muted: #5d6b78;
+    --accent: #2f7fc1;
+    --warn-bg: #fff4e5;
+    --warn-border: #e0a03a;
+    --danger: #c4413a;
+    --w-12v: #d23f36;
+    --w-gnd: #39424b;
+    --w-5v: #d98a12;
+    --w-sda: #2f7fc1;
+    --w-scl: #8a5cc9;
+    --w-sig: #2e9a4a;
+    --part: #eef2f6;
+    --part-stroke: #8593a1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181d;
+      --panel: #1c2229;
+      --panel-border: #2c343d;
+      --text: #e7ecf1;
+      --muted: #8b98a5;
+      --accent: #5aa9e6;
+      --warn-bg: #2e2416;
+      --warn-border: #b07a24;
+      --danger: #e6615a;
+      --w-12v: #ef5b52;
+      --w-gnd: #aab4be;
+      --w-5v: #f0a940;
+      --w-sda: #5aa9e6;
+      --w-scl: #b48ae6;
+      --w-sig: #6bcf7f;
+      --part: #232b34;
+      --part-stroke: #5b6976;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14181d;
+    --panel: #1c2229;
+    --panel-border: #2c343d;
+    --text: #e7ecf1;
+    --muted: #8b98a5;
+    --accent: #5aa9e6;
+    --warn-bg: #2e2416;
+    --warn-border: #b07a24;
+    --danger: #e6615a;
+    --w-12v: #ef5b52;
+    --w-gnd: #aab4be;
+    --w-5v: #f0a940;
+    --w-sda: #5aa9e6;
+    --w-scl: #b48ae6;
+    --w-sig: #6bcf7f;
+    --part: #232b34;
+    --part-stroke: #5b6976;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  main { max-width: 1060px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 32px 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .warn {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin: 0 0 16px;
+  }
+  .warn strong { color: var(--danger); }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-family: inherit; fill: var(--text); }
+  svg .part { fill: var(--part); stroke: var(--part-stroke); stroke-width: 1.5; }
+  svg .title { font-size: 15px; font-weight: 700; }
+  svg .note { font-size: 11px; fill: var(--muted); }
+  svg .pin { font-size: 12px; font-weight: 600; }
+  svg .pinlbl { font-size: 11px; fill: var(--muted); }
+  svg .w { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  svg .v12 { stroke: var(--w-12v); }
+  svg .gnd { stroke: var(--w-gnd); }
+  svg .v5 { stroke: var(--w-5v); }
+  svg .sda { stroke: var(--w-sda); }
+  svg .scl { stroke: var(--w-scl); }
+  svg .sig { stroke: var(--w-sig); }
+  svg .dot { stroke: none; }
+  svg .dot.v12 { fill: var(--w-12v); }
+  svg .dot.gnd { fill: var(--w-gnd); }
+  svg .dot.v5 { fill: var(--w-5v); }
+  svg .dot.sda { fill: var(--w-sda); }
+  svg .dot.scl { fill: var(--w-scl); }
+  svg .pinpt { fill: var(--panel); stroke: var(--part-stroke); stroke-width: 1.5; }
+  svg .sym { fill: none; stroke: var(--text); stroke-width: 2; }
+  svg .symfill { fill: var(--text); stroke: var(--text); stroke-width: 1.5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--panel-border); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  td.grp { font-weight: 700; padding-top: 16px; border-bottom: none; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  ol, ul { padding-left: 22px; margin: 6px 0; }
+  li { margin: 4px 0; }
+  .check li { list-style: none; position: relative; }
+  .check li::before { content: "☐"; position: absolute; left: -22px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  @media print {
+    body { background: #fff; font-size: 12px; }
+    .card, .warn { break-inside: avoid; }
+    main { padding: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Humidistat wiring — Nano build</h1>
+  <p class="sub">Arduino Nano · AHT20+BMP280 board · 0.96" OLED · KY-040 knob · Back button · D4184 MOSFET module · SMC VK332 12 V valve · one 12 V 1 A supply</p>
+
+  <div class="warn">
+    <strong>Wire everything with the 12 V supply unplugged.</strong>
+    12 V goes to the Nano's <b>VIN</b> pin only. 12 V on the <b>5V</b> pin will destroy the Nano.
+    The diode across the valve is required, not optional.
+  </div>
+
+  <div class="card">
+    <svg viewBox="0 0 1000 790" role="img" aria-labelledby="dTitle dDesc">
+      <title id="dTitle">Wiring diagram</title>
+      <desc id="dDesc">The 12 V supply feeds the Nano VIN pin and the MOSFET module. The Nano pin D7 triggers the MOSFET, which switches the valve. The sensor board and OLED share the I2C pins A4 and A5. The knob uses D2, D3 and D4, and the Back button uses D5. 5 V and GND are shared through two rails.</desc>
+
+      <!-- ===== Parts ===== -->
+      <!-- PSU -->
+      <rect class="part" x="30" y="40" width="180" height="95" rx="8"/>
+      <text class="title" x="45" y="66">12 V 1 A supply</text>
+      <text class="pin" x="198" y="84" text-anchor="end">+12 V</text>
+      <text class="pin" x="198" y="114" text-anchor="end">− (GND)</text>
+      <circle class="pinpt" cx="210" cy="80" r="4"/>
+      <circle class="pinpt" cx="210" cy="110" r="4"/>
+
+      <!-- MOSFET module -->
+      <rect class="part" x="30" y="225" width="180" height="175" rx="8"/>
+      <text class="title" x="45" y="250">D4184 MOSFET</text>
+      <text class="note" x="45" y="266">module</text>
+      <text class="pin" x="198" y="264" text-anchor="end">VIN+</text>
+      <text class="pin" x="198" y="294" text-anchor="end">VIN−</text>
+      <text class="pin" x="198" y="334" text-anchor="end">GND</text>
+      <text class="pin" x="198" y="364" text-anchor="end">TRIG/PWM</text>
+      <text class="pin" x="80" y="392" text-anchor="middle">OUT+</text>
+      <text class="pin" x="160" y="392" text-anchor="middle">OUT−</text>
+      <circle class="pinpt" cx="210" cy="260" r="4"/>
+      <circle class="pinpt" cx="210" cy="290" r="4"/>
+      <circle class="pinpt" cx="210" cy="330" r="4"/>
+      <circle class="pinpt" cx="210" cy="360" r="4"/>
+      <circle class="pinpt" cx="80" cy="400" r="4"/>
+      <circle class="pinpt" cx="160" cy="400" r="4"/>
+
+      <!-- Valve -->
+      <rect class="part" x="30" y="480" width="180" height="80" rx="8"/>
+      <text class="title" x="120" y="518" text-anchor="middle">SMC VK332 valve</text>
+      <text class="note" x="120" y="536" text-anchor="middle">12 V coil (red wire = +)</text>
+      <circle class="pinpt" cx="80" cy="480" r="4"/>
+      <circle class="pinpt" cx="160" cy="480" r="4"/>
+
+      <!-- Nano -->
+      <rect class="part" x="400" y="110" width="200" height="400" rx="10"/>
+      <text class="title" x="500" y="140" text-anchor="middle">Arduino Nano</text>
+      <text class="note" x="500" y="156" text-anchor="middle">pins grouped by job,</text>
+      <text class="note" x="500" y="170" text-anchor="middle">not in board order</text>
+      <!-- left pins -->
+      <text class="pin" x="412" y="204">VIN</text>
+      <text class="pin" x="412" y="244">GND</text>
+      <text class="pin" x="412" y="304">D7</text>
+      <text class="pinlbl" x="436" y="304">valve</text>
+      <text class="pin" x="412" y="384">D5</text>
+      <text class="pinlbl" x="436" y="384">Back btn</text>
+      <circle class="pinpt" cx="400" cy="200" r="4"/>
+      <circle class="pinpt" cx="400" cy="240" r="4"/>
+      <circle class="pinpt" cx="400" cy="300" r="4"/>
+      <circle class="pinpt" cx="400" cy="380" r="4"/>
+      <!-- right pins -->
+      <text class="pin" x="588" y="204" text-anchor="end">A4</text>
+      <text class="pinlbl" x="562" y="204" text-anchor="end">SDA</text>
+      <text class="pin" x="588" y="244" text-anchor="end">A5</text>
+      <text class="pinlbl" x="562" y="244" text-anchor="end">SCL</text>
+      <text class="pin" x="588" y="424" text-anchor="end">5V</text>
+      <text class="pin" x="588" y="464" text-anchor="end">GND</text>
+      <circle class="pinpt" cx="600" cy="200" r="4"/>
+      <circle class="pinpt" cx="600" cy="240" r="4"/>
+      <circle class="pinpt" cx="600" cy="420" r="4"/>
+      <circle class="pinpt" cx="600" cy="460" r="4"/>
+      <!-- bottom pins -->
+      <text class="pin" x="430" y="500" text-anchor="middle">D2</text>
+      <text class="pin" x="480" y="500" text-anchor="middle">D3</text>
+      <text class="pin" x="530" y="500" text-anchor="middle">D4</text>
+      <circle class="pinpt" cx="430" cy="510" r="4"/>
+      <circle class="pinpt" cx="480" cy="510" r="4"/>
+      <circle class="pinpt" cx="530" cy="510" r="4"/>
+
+      <!-- AHT20 + BMP280 -->
+      <rect class="part" x="780" y="65" width="195" height="150" rx="8"/>
+      <text class="title" x="880" y="92" text-anchor="middle">AHT20+BMP280</text>
+      <text class="note" x="880" y="108" text-anchor="middle">sensor board</text>
+      <text class="pin" x="792" y="124">VIN</text>
+      <text class="pin" x="792" y="149">GND</text>
+      <text class="pin" x="792" y="174">SCL</text>
+      <text class="pin" x="792" y="199">SDA</text>
+      <circle class="pinpt" cx="780" cy="120" r="4"/>
+      <circle class="pinpt" cx="780" cy="145" r="4"/>
+      <circle class="pinpt" cx="780" cy="170" r="4"/>
+      <circle class="pinpt" cx="780" cy="195" r="4"/>
+
+      <!-- OLED -->
+      <rect class="part" x="780" y="270" width="195" height="160" rx="8"/>
+      <text class="title" x="880" y="297" text-anchor="middle">0.96" OLED</text>
+      <text class="note" x="880" y="313" text-anchor="middle">SSD1306, I2C</text>
+      <text class="pin" x="792" y="334">GND</text>
+      <text class="pin" x="792" y="364">VCC</text>
+      <text class="pin" x="792" y="394">SCL</text>
+      <text class="pin" x="792" y="424">SDA</text>
+      <circle class="pinpt" cx="780" cy="330" r="4"/>
+      <circle class="pinpt" cx="780" cy="360" r="4"/>
+      <circle class="pinpt" cx="780" cy="390" r="4"/>
+      <circle class="pinpt" cx="780" cy="420" r="4"/>
+
+      <!-- KY-040 -->
+      <rect class="part" x="400" y="680" width="220" height="90" rx="8"/>
+      <text class="pin" x="430" y="700" text-anchor="middle">CLK</text>
+      <text class="pin" x="480" y="700" text-anchor="middle">DT</text>
+      <text class="pin" x="530" y="700" text-anchor="middle">SW</text>
+      <text class="pin" x="565" y="700" text-anchor="middle">+</text>
+      <text class="pin" x="597" y="700" text-anchor="middle">GND</text>
+      <text class="title" x="510" y="740" text-anchor="middle">KY-040 knob</text>
+      <text class="note" x="510" y="756" text-anchor="middle">turn = adjust, press = OK</text>
+      <circle class="pinpt" cx="430" cy="680" r="4"/>
+      <circle class="pinpt" cx="480" cy="680" r="4"/>
+      <circle class="pinpt" cx="530" cy="680" r="4"/>
+      <circle class="pinpt" cx="565" cy="680" r="4"/>
+      <circle class="pinpt" cx="597" cy="680" r="4"/>
+
+      <!-- ===== Wires ===== -->
+      <!-- 12 V -->
+      <polyline class="w v12" points="210,80 300,80 300,260 210,260"/>
+      <polyline class="w v12" points="300,200 400,200"/>
+      <circle class="dot v12" cx="300" cy="200" r="5"/>
+
+      <!-- Power ground (PSU -, MOSFET VIN-, MOSFET GND, Nano GND) -->
+      <polyline class="w gnd" points="210,110 270,110 270,330 210,330"/>
+      <polyline class="w gnd" points="210,290 270,290"/>
+      <polyline class="w gnd" points="270,240 400,240"/>
+      <circle class="dot gnd" cx="270" cy="240" r="5"/>
+      <circle class="dot gnd" cx="270" cy="290" r="5"/>
+
+      <!-- D7 -> TRIG -->
+      <polyline class="w sig" points="210,360 340,360 340,300 400,300"/>
+
+      <!-- MOSFET OUT -> valve, with flyback diode -->
+      <polyline class="w v12" points="80,400 80,480"/>
+      <polyline class="w gnd" points="160,400 160,480"/>
+      <circle class="dot v12" cx="80" cy="440" r="5"/>
+      <circle class="dot gnd" cx="160" cy="440" r="5"/>
+      <!-- diode: anode on OUT- (right), cathode/stripe on OUT+ (left) -->
+      <line class="sym" x1="80" y1="440" x2="106" y2="440"/>
+      <line class="sym" x1="134" y1="440" x2="160" y2="440"/>
+      <polygon class="symfill" points="134,428 134,452 110,440"/>
+      <line class="sym" x1="108" y1="427" x2="108" y2="453" style="stroke-width:3"/>
+      <text class="note" x="172" y="436">1N4007 diode</text>
+      <text class="note" x="172" y="450">stripe → OUT+</text>
+
+      <!-- Rails -->
+      <line class="w v5" x1="240" y1="610" x2="790" y2="610"/>
+      <line class="w gnd" x1="240" y1="640" x2="790" y2="640"/>
+      <text class="pin" x="232" y="614" text-anchor="end">5 V rail</text>
+      <text class="pin" x="232" y="644" text-anchor="end">GND rail</text>
+
+      <!-- Nano 5V/GND to rails -->
+      <polyline class="w v5" points="600,420 650,420 650,610"/>
+      <polyline class="w gnd" points="600,460 630,460 630,640"/>
+      <circle class="dot v5" cx="650" cy="610" r="5"/>
+      <circle class="dot gnd" cx="630" cy="640" r="5"/>
+
+      <!-- I2C buses -->
+      <polyline class="w sda" points="600,200 700,200"/>
+      <line class="w sda" x1="700" y1="195" x2="700" y2="420"/>
+      <circle class="dot sda" cx="700" cy="200" r="5"/>
+      <polyline class="w scl" points="600,240 720,240"/>
+      <line class="w scl" x1="720" y1="170" x2="720" y2="390"/>
+      <circle class="dot scl" cx="720" cy="240" r="5"/>
+
+      <!-- AHT taps -->
+      <polyline class="w scl" points="720,170 780,170"/>
+      <polyline class="w sda" points="700,195 780,195"/>
+      <polyline class="w v5" points="780,120 750,120 750,610"/>
+      <polyline class="w gnd" points="780,145 765,145 765,640"/>
+      <circle class="dot v5" cx="750" cy="610" r="5"/>
+      <circle class="dot gnd" cx="765" cy="640" r="5"/>
+
+      <!-- OLED -->
+      <polyline class="w gnd" points="780,330 765,330"/>
+      <circle class="dot gnd" cx="765" cy="330" r="5"/>
+      <polyline class="w v5" points="780,360 750,360"/>
+      <circle class="dot v5" cx="750" cy="360" r="5"/>
+      <polyline class="w scl" points="720,390 780,390"/>
+      <polyline class="w sda" points="700,420 780,420"/>
+
+      <!-- Encoder -->
+      <line class="w sig" x1="430" y1="510" x2="430" y2="680"/>
+      <line class="w sig" x1="480" y1="510" x2="480" y2="680"/>
+      <line class="w sig" x1="530" y1="510" x2="530" y2="680"/>
+      <line class="w v5" x1="565" y1="610" x2="565" y2="680"/>
+      <circle class="dot v5" cx="565" cy="610" r="5"/>
+      <line class="w gnd" x1="597" y1="640" x2="597" y2="680"/>
+      <circle class="dot gnd" cx="597" cy="640" r="5"/>
+
+      <!-- Back button: D5 -> button -> GND rail -->
+      <polyline class="w sig" points="400,380 330,380 330,500"/>
+      <line class="w gnd" x1="330" y1="560" x2="330" y2="640"/>
+      <circle class="dot gnd" cx="330" cy="640" r="5"/>
+      <circle class="symfill" cx="330" cy="503" r="3"/>
+      <circle class="symfill" cx="330" cy="557" r="3"/>
+      <line class="sym" x1="318" y1="512" x2="318" y2="548"/>
+      <line class="sym" x1="318" y1="530" x2="306" y2="530"/>
+      <line class="sym" x1="300" y1="522" x2="300" y2="538"/>
+      <text class="pin" x="342" y="526">Back</text>
+      <text class="note" x="342" y="542">push button</text>
+    </svg>
+
+    <div class="legend">
+      <span><i style="background:var(--w-12v)"></i>12 V</span>
+      <span><i style="background:var(--w-gnd)"></i>GND</span>
+      <span><i style="background:var(--w-5v)"></i>5 V</span>
+      <span><i style="background:var(--w-sda)"></i>SDA (data)</span>
+      <span><i style="background:var(--w-scl)"></i>SCL (clock)</span>
+      <span><i style="background:var(--w-sig)"></i>signal</span>
+      <span>● dot = joined · wires crossing without a dot are <b>not</b> joined</span>
+    </div>
+  </div>
+
+  <h2>Connection list</h2>
+  <p class="sub" style="margin-bottom:10px">Tick these off as you go. The Nano has two GND pins; they are the same, so use whichever is closer.</p>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-12v)"></span>12 V power</td></tr>
+        <tr><td>Supply +12 V</td><td>Nano <b>VIN</b></td><td>Never the 5V pin.</td></tr>
+        <tr><td>Supply +12 V</td><td>MOSFET <b>VIN+</b></td><td>May be printed <code>DC+</code>.</td></tr>
+        <tr><td>Supply −</td><td>Nano <b>GND</b></td><td></td></tr>
+        <tr><td>Supply −</td><td>MOSFET <b>VIN−</b></td><td>May be printed <code>DC−</code>.</td></tr>
+
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-sig)"></span>Valve</td></tr>
+        <tr><td>Nano <b>D7</b></td><td>MOSFET <b>TRIG/PWM</b></td><td>Signal that opens the valve (HIGH = wet).</td></tr>
+        <tr><td>Nano <b>GND</b></td><td>MOSFET signal <b>GND</b></td><td>The ground pin next to TRIG/PWM.</td></tr>
+        <tr><td>MOSFET <b>OUT+</b></td><td>Valve + (red)</td><td>May be printed <code>LOAD+</code>.</td></tr>
+        <tr><td>MOSFET <b>OUT−</b></td><td>Valve − (black)</td><td>May be printed <code>LOAD−</code>.</td></tr>
+        <tr><td>1N4007 diode</td><td>across the valve</td><td>Stripe (cathode) to <b>OUT+</b>, other end to <b>OUT−</b>. Put it at the valve or at the OUT terminals. Fitted the wrong way round, it shorts the supply the moment the valve opens.</td></tr>
+
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-5v)"></span>5 V and GND rails</td></tr>
+        <tr><td>Nano <b>5V</b></td><td>5 V rail</td><td>e.g. one breadboard power rail.</td></tr>
+        <tr><td>Nano <b>GND</b></td><td>GND rail</td><td>The neighbouring rail.</td></tr>
+
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-sda)"></span>Sensor board (AHT20+BMP280)</td></tr>
+        <tr><td><b>VIN</b> (or VCC)</td><td>5 V rail</td><td>These boards have their own 3.3 V regulator.</td></tr>
+        <tr><td><b>GND</b></td><td>GND rail</td><td></td></tr>
+        <tr><td><b>SCL</b></td><td>Nano <b>A5</b></td><td>Shared with the OLED.</td></tr>
+        <tr><td><b>SDA</b></td><td>Nano <b>A4</b></td><td>Shared with the OLED.</td></tr>
+
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-scl)"></span>OLED</td></tr>
+        <tr><td><b>VCC</b></td><td>5 V rail</td><td>Check the pin order on your board: some have VCC and GND swapped.</td></tr>
+        <tr><td><b>GND</b></td><td>GND rail</td><td></td></tr>
+        <tr><td><b>SCL</b></td><td>Nano <b>A5</b></td><td></td></tr>
+        <tr><td><b>SDA</b></td><td>Nano <b>A4</b></td><td></td></tr>
+
+        <tr><td class="grp" colspan="3"><span class="sw" style="background:var(--w-sig)"></span>Knob and Back button</td></tr>
+        <tr><td>KY-040 <b>CLK</b></td><td>Nano <b>D2</b></td><td></td></tr>
+        <tr><td>KY-040 <b>DT</b></td><td>Nano <b>D3</b></td><td></td></tr>
+        <tr><td>KY-040 <b>SW</b></td><td>Nano <b>D4</b></td><td>Knob press = OK.</td></tr>
+        <tr><td>KY-040 <b>+</b></td><td>5 V rail</td><td></td></tr>
+        <tr><td>KY-040 <b>GND</b></td><td>GND rail</td><td></td></tr>
+        <tr><td>Back button, one leg</td><td>Nano <b>D5</b></td><td>No resistor needed; the Nano has a built-in one.</td></tr>
+        <tr><td>Back button, other leg</td><td>GND rail</td><td>On a 4-leg button, use two legs on opposite corners (diagonal).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cols" style="margin-top:16px">
+    <div class="card">
+      <h2 style="margin-top:0">Before you plug in the 12 V supply</h2>
+      <ul class="check">
+        <li>Nothing 12 V touches the Nano's <b>5V</b> pin.</li>
+        <li>The diode's stripe faces <b>OUT+</b>.</li>
+        <li>Supply −, Nano GND and MOSFET GND are all joined.</li>
+        <li>No bare wire ends touching each other near the screw terminals.</li>
+        <li>Optional: a 100 µF capacitor (25 V or more) across Nano VIN and GND, long leg to VIN. It soaks up dips when the valve switches.</li>
+        <li>Optional: if your MOSFET module has no resistor from TRIG to GND, add 10 kΩ there so the valve stays shut while the Nano boots.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">What you should see</h2>
+      <ol>
+        <li>Plug in the 12 V supply. The Nano's power LED lights and the OLED shows the humidity with <b>HOLDING</b> at the top.</li>
+        <li>The valve should stay <b>quiet</b> (dry) for the first few seconds.</li>
+        <li>Turn the knob: the screen should change to <b>SET TARGET</b>. Press Back to leave.</li>
+        <li>USB to the Mac can be plugged in at the same time; that's fine.</li>
+      </ol>
+      <p style="margin:8px 0 0"><b>If something is off:</b></p>
+      <ul>
+        <li>Screen blank: check OLED VCC/GND order, and SDA/SCL not swapped.</li>
+        <li><b>SENSOR FAULT / AHT20 no reply</b>: check the sensor board's SDA/SCL and power.</li>
+        <li>Knob goes the wrong way: swap CLK and DT.</li>
+        <li>Valve clicks on at power-up: add the 10 kΩ TRIG-to-GND resistor.</li>
+        <li>Nano resets when the valve clicks: check the diode and add the 100 µF capacitor.</li>
+      </ul>
+    </div>
+  </div>
+</main>
+</body>
+</html>

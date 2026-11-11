@@ -1,0 +1,1725 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Humidistat Control Panel</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.js"></script>
+<style>
+  :root {
+    --bg: #14181d;
+    --panel: #1c2229;
+    --panel-border: #2c343d;
+    --text: #e7ecf1;
+    --muted: #8b98a5;
+    --accent: #5aa9e6;
+    --accent2: #6bcf7f;
+    --danger: #e6615a;
+    --input-bg: #10151a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  header h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  header .sub {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .conn-badge {
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #3a2323;
+    color: var(--danger);
+    border: 1px solid #5a3030;
+  }
+  .conn-badge.connected {
+    background: #1f3a28;
+    color: var(--accent2);
+    border-color: #2f5a3a;
+  }
+  main.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .panel.wide {
+    grid-column: 1 / -1;
+  }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 14px 0;
+  }
+  .panel h3 {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 14px 0 8px 0;
+    font-weight: 500;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  label.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  input[type="number"], input[type="text"] {
+    background: var(--input-bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+    width: 100%;
+  }
+  input[type="text"]#inExpr {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  button {
+    background: #263140;
+    border: 1px solid #384656;
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #2f3d4f; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0d1720; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #6cb6ec; }
+  button.danger { background: #4a2323; border-color: #6a3232; color: #ffb3ae; }
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-row button { font-size: 12px; padding: 5px 10px; }
+  .confirm-note {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .stat {
+    background: var(--input-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat .label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .stat .value {
+    display: block;
+    font-size: 20px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .stat .value.fault { color: var(--danger); }
+  .stat .value.ok { color: var(--accent2); }
+  .chart-wrap {
+    position: relative;
+    height: 340px;
+  }
+  .panel-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .stream-status {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  select {
+    background: var(--input-bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  [hidden] { display: none !important; }
+
+  /* ---- Schedule panel ---- */
+  .sched-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+    gap: 28px;
+  }
+  @media (max-width: 900px) {
+    .sched-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  #panel-schedule fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  #panel-schedule input:disabled,
+  #panel-schedule select:disabled { opacity: 0.55; }
+  .sched-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6px;
+  }
+  .sched-table th {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: left;
+    padding: 0 6px 6px 0;
+  }
+  .sched-table td { padding: 0 6px 6px 0; }
+  .sched-table td.sched-idx {
+    width: 24px;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .sched-table td.sched-ramp-cell { width: 48px; text-align: center; }
+  .sched-table td.sched-del-cell { width: 34px; padding-right: 0; }
+  .sched-table th.sched-rh-head { padding-left: 10px; }
+  .sched-table td.sched-rh-cell { padding-left: 10px; border-left: 1px solid var(--panel-border); }
+  .sched-table input[type="number"] {
+    padding: 6px 8px;
+    min-width: 44px;
+    /* No spinner arrows: they eat most of a box this narrow. */
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .sched-table input[type="number"]::-webkit-inner-spin-button,
+  .sched-table input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .sched-scroll { overflow-x: auto; }
+  .sched-table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+  .sched-table tr.invalid input[type="number"] { border-color: var(--danger); }
+  .sched-table tr.active td.sched-idx { color: var(--accent2); font-weight: 700; }
+  .sched-table tr.active input[type="number"] { border-color: #2f5a3a; }
+  .sched-table button { padding: 5px 9px; line-height: 1; }
+  .sched-total { font-size: 12px; color: var(--muted); }
+  .sched-end { flex-wrap: wrap; }
+  .sched-end label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .sched-end label input[type="number"] { width: 76px; }
+  .sched-chart-wrap { height: 300px; }
+  .sched-run { margin-top: 12px; }
+  .sched-banner {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid #5a4a22;
+    background: #2e2714;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #ecd9a0;
+  }
+  .sched-banner .row { margin: 8px 0 0 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Humidistat Control Panel</h1>
+    <div class="sub">Time-proportioning RH control — USB Serial / Web Serial API</div>
+  </div>
+  <div class="conn-badge" id="connBadge">Disconnected</div>
+</header>
+
+<main class="grid">
+
+  <section class="panel" id="panel-connection">
+    <h2>Connection</h2>
+    <div class="row">
+      <button class="primary" id="btnConnect">Connect</button>
+      <button class="danger" id="btnDisconnect" disabled>Disconnect</button>
+    </div>
+    <div class="confirm-note" id="connDetail">No port selected.</div>
+  </section>
+
+  <section class="panel" id="panel-status">
+    <h2>Status</h2>
+    <div class="stat-grid">
+      <div class="stat"><span class="label">Actual RH</span><span class="value" id="statRH">—</span></div>
+      <div class="stat"><span class="label">Setpoint</span><span class="value" id="statSetpoint">—</span></div>
+      <div class="stat"><span class="label">Valve duty (% wet)</span><span class="value" id="statOutput">—</span></div>
+      <div class="stat"><span class="label">Fault</span><span class="value ok" id="statFault">—</span></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-tuning">
+    <h2>Tuning (PID)</h2>
+    <label class="field">Kp
+      <input type="number" id="inKp" step="0.01" value="4.0">
+    </label>
+    <label class="field">Ki
+      <input type="number" id="inKi" step="0.01" value="0.15">
+    </label>
+    <label class="field">Kd
+      <input type="number" id="inKd" step="0.01" value="0.0">
+    </label>
+    <div class="panel-actions">
+      <button class="primary" id="btnApplyGains" disabled>Apply</button>
+    </div>
+    <div class="confirm-note" id="gainsConfirm">Not yet confirmed by device.</div>
+
+    <h3>Autotune (relay feedback)</h3>
+    <label class="field">Setpoint (%RH)
+      <input type="number" id="inAutotuneSetpoint" step="0.1" value="50">
+    </label>
+    <label class="field">Hysteresis (%RH)
+      <input type="number" id="inAutotuneHysteresis" step="0.1" value="1.5">
+    </label>
+    <label class="field">Relay half-amplitude (duty units, swings 50±this)
+      <input type="number" id="inAutotuneRelay" step="1" value="50">
+    </label>
+    <div class="row">
+      <button class="primary" id="btnStartAutotune" disabled>Start Autotune</button>
+      <button class="danger" id="btnStopAutotune" disabled>Stop</button>
+    </div>
+    <div class="stream-status" id="autotuneStatus">Autotune idle.</div>
+
+    <div id="autotuneResultCard" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--panel-border);">
+      <h3 style="margin-top:0;">Autotune Result</h3>
+      <div class="confirm-note" id="autotuneResultText"></div>
+      <div class="panel-actions">
+        <button class="primary" id="btnApplyAutotuneGains">Apply These Gains</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-calibration">
+    <h2>Sensor Calibration</h2>
+    <label class="field">Zero-offset voltage (mV at 0% RH)
+      <input type="number" id="inCalOffset" step="0.1" value="0">
+    </label>
+    <label class="field">Slope (mV per %RH)
+      <input type="number" id="inCalSlope" step="0.1" value="0">
+    </label>
+    <div class="panel-actions">
+      <button class="primary" id="btnApplyCal" disabled>Apply</button>
+    </div>
+    <div class="confirm-note" id="calConfirm">Not yet confirmed by device. Enter the values from this sensor's individual calibration slip — a slope of 0 makes the device fall back to the generic datasheet curve.</div>
+  </section>
+
+  <section class="panel" id="panel-setpoint">
+    <h2>Setpoint</h2>
+
+    <div class="confirm-note" id="setpointLock" hidden style="margin:0 0 10px 0;">A schedule is running — stop it to set the humidity by hand.</div>
+
+    <h3>Constant</h3>
+    <div class="row">
+      <input type="number" id="inConstantSetpoint" step="0.1" value="50">
+      <button class="primary" id="btnSetConstant" disabled>Set</button>
+    </div>
+
+    <h3>Function h(t)</h3>
+    <input type="text" id="inExpr" value="50 + 20*sin(t/30)">
+    <div class="preset-row">
+      <button data-preset="ramp" id="btnPresetRamp">Linear ramp</button>
+      <button data-preset="sine" id="btnPresetSine">Sine wave</button>
+      <button data-preset="step" id="btnPresetStep">Step / floor</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnStartStream" disabled>Start</button>
+      <button class="danger" id="btnStopStream" disabled>Stop</button>
+    </div>
+    <div class="stream-status" id="streamStatus">Stream inactive.</div>
+  </section>
+
+  <section class="panel wide" id="panel-schedule">
+    <h2>Schedule — timed humidity intervals</h2>
+    <div class="sched-layout">
+
+      <div>
+        <fieldset id="schedFieldset">
+          <div class="sched-scroll">
+          <table class="sched-table">
+            <thead>
+              <tr>
+                <th></th><th>Hours</th><th>Min</th><th>Sec</th>
+                <th class="sched-rh-head">%RH</th>
+                <th title="Ramp: glide from the previous humidity to this one over the interval, instead of jumping straight to it">Ramp</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="schedRows"></tbody>
+          </table>
+          </div>
+          <div class="row">
+            <button id="btnSchedAddRow">+ Add interval</button>
+            <span class="sched-total" id="schedTotal"></span>
+          </div>
+
+          <h3>When the last interval ends</h3>
+          <div class="row sched-end">
+            <select id="selSchedEnd">
+              <option value="hold">Hold the last humidity</option>
+              <option value="repeat">Repeat, then hold</option>
+              <option value="forever">Repeat forever</option>
+              <option value="goto">Go to a setpoint</option>
+            </select>
+            <label id="schedPassesWrap" hidden>run it
+              <input type="number" id="inSchedPasses" min="2" max="9999" step="1" value="2"> times in total
+            </label>
+            <label id="schedEndRhWrap" hidden>
+              <input type="number" id="inSchedEndRh" min="0" max="100" step="0.1" value="50"> %RH
+            </label>
+          </div>
+        </fieldset>
+
+        <h3>Saved schedules</h3>
+        <div class="row">
+          <input type="text" id="inSchedName" placeholder="Name this schedule">
+          <button id="btnSchedSave">Save</button>
+        </div>
+        <div class="row">
+          <select id="selSchedSaved" style="flex:1; min-width:0;"></select>
+          <button id="btnSchedLoad">Load</button>
+          <button id="btnSchedDelete">Delete</button>
+        </div>
+        <div class="row">
+          <button id="btnSchedExport">Export to file</button>
+          <button id="btnSchedImport">Import from file</button>
+          <input type="file" id="fileSchedImport" accept=".json,application/json" hidden>
+        </div>
+      </div>
+
+      <div>
+        <div class="chart-wrap sched-chart-wrap">
+          <canvas id="schedChart"></canvas>
+        </div>
+        <div class="row sched-run">
+          <button class="primary" id="btnSchedStart" disabled>Start schedule</button>
+          <button class="danger" id="btnSchedStop" disabled>Stop</button>
+        </div>
+        <div class="stream-status" id="schedStatus">No schedule running.</div>
+        <div class="sched-banner" id="schedResume" hidden>
+          <div id="schedResumeText"></div>
+          <div class="row">
+            <button class="primary" id="btnSchedResume">Resume</button>
+            <button id="btnSchedDiscard">Discard</button>
+          </div>
+        </div>
+        <div class="confirm-note">The schedule is uploaded to the device and runs there, so it keeps going if this tab is closed or the computer sleeps, as long as the Arduino stays powered. Reconnecting over USB restarts the board, which ends a run — the panel then offers to resume it where it should be by then.</div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="panel wide" id="panel-graph">
+    <h2>Live Graph — Setpoint vs Actual RH</h2>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="panel-actions">
+      <button id="btnExport">Export CSV</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- Constants ----
+  const BAUD_RATE = 115200;
+  const MAX_GRAPH_POINTS = 240;
+  const STREAM_EVAL_INTERVAL_MS = 1000;
+
+  // ---- DOM refs ----
+  const connBadge = document.getElementById('connBadge');
+  const connDetail = document.getElementById('connDetail');
+  const btnConnect = document.getElementById('btnConnect');
+  const btnDisconnect = document.getElementById('btnDisconnect');
+
+  const statRH = document.getElementById('statRH');
+  const statSetpoint = document.getElementById('statSetpoint');
+  const statOutput = document.getElementById('statOutput');
+  const statFault = document.getElementById('statFault');
+
+  const inKp = document.getElementById('inKp');
+  const inKi = document.getElementById('inKi');
+  const inKd = document.getElementById('inKd');
+  const btnApplyGains = document.getElementById('btnApplyGains');
+  const gainsConfirm = document.getElementById('gainsConfirm');
+
+  const inCalOffset = document.getElementById('inCalOffset');
+  const inCalSlope = document.getElementById('inCalSlope');
+  const btnApplyCal = document.getElementById('btnApplyCal');
+  const calConfirm = document.getElementById('calConfirm');
+
+  const inConstantSetpoint = document.getElementById('inConstantSetpoint');
+  const btnSetConstant = document.getElementById('btnSetConstant');
+
+  const inExpr = document.getElementById('inExpr');
+  const btnStartStream = document.getElementById('btnStartStream');
+  const btnStopStream = document.getElementById('btnStopStream');
+  const streamStatus = document.getElementById('streamStatus');
+
+  const btnExport = document.getElementById('btnExport');
+
+  const inAutotuneSetpoint = document.getElementById('inAutotuneSetpoint');
+  const inAutotuneHysteresis = document.getElementById('inAutotuneHysteresis');
+  const inAutotuneRelay = document.getElementById('inAutotuneRelay');
+  const btnStartAutotune = document.getElementById('btnStartAutotune');
+  const btnStopAutotune = document.getElementById('btnStopAutotune');
+  const autotuneStatusEl = document.getElementById('autotuneStatus');
+  const autotuneResultCard = document.getElementById('autotuneResultCard');
+  const autotuneResultText = document.getElementById('autotuneResultText');
+  const btnApplyAutotuneGains = document.getElementById('btnApplyAutotuneGains');
+
+  const setpointLock = document.getElementById('setpointLock');
+  const schedFieldset = document.getElementById('schedFieldset');
+  const schedRows = document.getElementById('schedRows');
+  const btnSchedAddRow = document.getElementById('btnSchedAddRow');
+  const schedTotal = document.getElementById('schedTotal');
+  const selSchedEnd = document.getElementById('selSchedEnd');
+  const schedPassesWrap = document.getElementById('schedPassesWrap');
+  const inSchedPasses = document.getElementById('inSchedPasses');
+  const schedEndRhWrap = document.getElementById('schedEndRhWrap');
+  const inSchedEndRh = document.getElementById('inSchedEndRh');
+  const inSchedName = document.getElementById('inSchedName');
+  const btnSchedSave = document.getElementById('btnSchedSave');
+  const selSchedSaved = document.getElementById('selSchedSaved');
+  const btnSchedLoad = document.getElementById('btnSchedLoad');
+  const btnSchedDelete = document.getElementById('btnSchedDelete');
+  const btnSchedExport = document.getElementById('btnSchedExport');
+  const btnSchedImport = document.getElementById('btnSchedImport');
+  const fileSchedImport = document.getElementById('fileSchedImport');
+  const btnSchedStart = document.getElementById('btnSchedStart');
+  const btnSchedStop = document.getElementById('btnSchedStop');
+  const schedStatus = document.getElementById('schedStatus');
+  const schedResume = document.getElementById('schedResume');
+  const schedResumeText = document.getElementById('schedResumeText');
+  const btnSchedResume = document.getElementById('btnSchedResume');
+  const btnSchedDiscard = document.getElementById('btnSchedDiscard');
+
+  // ---- Serial state ----
+  let port = null;
+  let reader = null;
+  let readableStreamClosed = null;
+  let connected = false;
+
+  // ---- Setpoint-stream (h(t)) state ----
+  let streamTimer = null;
+  let streamCompiled = null;
+  let streamStartMs = null;
+
+  // ---- Autotune state ----
+  const AUTOTUNE_PING_INTERVAL_MS = 3000; // well under the device's 10s comm-timeout
+  let autotuneRunning = false;
+  let lastAutotuneResult = null;
+  let autotunePingTimer = null;
+
+  // ---- Schedule state ----
+  const SCHED_SAVED_KEY = 'humidistat.schedules';     // {name: schedule}
+  const SCHED_DRAFT_KEY = 'humidistat.scheduleDraft'; // the editor's contents
+  const SCHED_RUN_KEY = 'humidistat.activeRun';       // the run started from here
+  const SCHED_MAX_INTERVAL_S = 3600000; // firmware's Config::SCHEDULE_MAX_SEGMENT_S
+  const SCHED_ACK_TIMEOUT_MS = 1000;
+  const SCHED_ACK_ATTEMPTS = 3;
+  const SCHED_ACTUAL_MAX_POINTS = 3000;
+  let schedMaxIntervals = 64;  // replaced by the device's config echo
+  let schedSupported = null;   // null until a config echo says either way
+  let schedRunning = false;    // the device reports a run in progress
+  let schedBusy = false;       // an upload / start / stop exchange is in flight
+  // The run this browser started: {segments, end, fromRh, startedAt}. Kept in
+  // localStorage so the run can be followed, or resumed after the board
+  // resets, from a reopened tab.
+  let activeRun = null;
+  let schedPos = null;         // {el, pass} from the latest device status
+  let lastSchedState = null;
+  let pendingAck = null;
+  let needDeviceSync = false;
+  let lastSetpoint = null;     // latest setpoint seen in telemetry
+  const schedActual = [];      // measured RH against schedule time, this pass
+  let schedActualPass = null;
+
+  // ---- Telemetry log for graph + CSV export ----
+  const dataLog = [];
+  let t0 = null;
+
+  // ---- Chart ----
+  const chart = new Chart(document.getElementById('chart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Setpoint (%RH)',
+          data: [],
+          borderColor: '#5aa9e6',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.15,
+        },
+        {
+          label: 'Actual RH (%RH)',
+          data: [],
+          borderColor: '#6bcf7f',
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.15,
+        },
+      ],
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { title: { display: true, text: 'Time (s)', color: '#8b98a5' }, ticks: { color: '#8b98a5', maxTicksLimit: 8 }, grid: { color: '#2c343d' } },
+        y: { title: { display: true, text: '%RH', color: '#8b98a5' }, min: 0, max: 100, ticks: { color: '#8b98a5' }, grid: { color: '#2c343d' } },
+      },
+      plugins: { legend: { labels: { color: '#e7ecf1' } } },
+    },
+  });
+
+  // Piecewise preview of the schedule: the planned profile over one pass,
+  // plus (during a run) a "now" marker and the RH actually measured.
+  const schedChart = new Chart(document.getElementById('schedChart').getContext('2d'), {
+    type: 'line',
+    data: {
+      datasets: [
+        {
+          label: 'Planned (%RH)',
+          data: [],
+          borderColor: '#5aa9e6',
+          backgroundColor: 'rgba(90, 169, 230, 0.10)',
+          fill: true,
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0,
+        },
+        {
+          label: 'Actual RH (%RH)',
+          data: [],
+          borderColor: '#6bcf7f',
+          backgroundColor: 'transparent',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0,
+        },
+        {
+          label: 'Now',
+          data: [],
+          borderColor: '#e7ecf1',
+          backgroundColor: 'transparent',
+          borderWidth: 1,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          tension: 0,
+        },
+      ],
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: {
+          type: 'linear',
+          min: 0,
+          title: { display: true, text: 'Time into schedule', color: '#8b98a5' },
+          ticks: { color: '#8b98a5', callback: function (v) { return fmtClock(v, this.max >= 3600); } },
+          // Chart.js would space ticks evenly between min and max (e.g. every
+          // 15:43); place them on round clock times instead.
+          afterBuildTicks: (axis) => {
+            const step = niceTimeStep(axis.max);
+            const ticks = [];
+            for (let v = 0; v <= axis.max; v += step) ticks.push({ value: v });
+            axis.ticks = ticks;
+          },
+          grid: { color: '#2c343d' },
+        },
+        y: { title: { display: true, text: '%RH', color: '#8b98a5' }, min: 0, max: 100, ticks: { color: '#8b98a5' }, grid: { color: '#2c343d' } },
+      },
+      plugins: {
+        legend: { labels: { color: '#e7ecf1' } },
+        tooltip: { callbacks: { title: (items) => fmtClock(items[0].parsed.x) } },
+      },
+    },
+  });
+
+  // ---- UI helpers ----
+  function setConnectedUI(isConnected) {
+    connected = isConnected;
+    connBadge.textContent = isConnected ? 'Connected' : 'Disconnected';
+    connBadge.classList.toggle('connected', isConnected);
+    btnConnect.disabled = isConnected;
+    btnDisconnect.disabled = !isConnected;
+    btnApplyCal.disabled = !isConnected;
+    if (!isConnected) {
+      stopStream();
+      if (autotuneRunning) {
+        setAutotuneRunningUI(false);
+        autotuneStatusEl.textContent = 'Autotune interrupted by disconnect.';
+      }
+      schedOnDisconnect();
+    }
+    setAutotuneRunningUI(autotuneRunning); // re-derive the gated controls below
+  }
+
+  // Single place that derives which controls are usable. While autotune is
+  // running, the manual gain/setpoint controls are disabled so the operator
+  // can't send conflicting commands mid-run (per spec); while a schedule is
+  // running, so are the other ways of setting the setpoint, since any of
+  // them would end the run on the device.
+  function refreshControls() {
+    const tuning = autotuneRunning;
+    const sched = schedRunning || schedBusy;
+
+    btnStartAutotune.disabled = !connected || tuning || sched;
+    btnStopAutotune.disabled = !tuning;
+
+    inKp.disabled = tuning;
+    inKi.disabled = tuning;
+    inKd.disabled = tuning;
+    btnApplyGains.disabled = tuning || !connected;
+
+    inConstantSetpoint.disabled = tuning || sched;
+    btnSetConstant.disabled = tuning || sched || !connected;
+    inExpr.disabled = tuning || sched;
+    btnStartStream.disabled = tuning || sched || !connected || streamTimer !== null;
+    btnStopStream.disabled = streamTimer === null;
+    setpointLock.hidden = !schedRunning;
+
+    schedFieldset.disabled = sched;
+    btnSchedLoad.disabled = sched || selSchedSaved.value === '';
+    btnSchedDelete.disabled = selSchedSaved.value === '';
+    btnSchedImport.disabled = sched;
+    btnSchedAddRow.disabled = schedRows.children.length >= schedMaxIntervals;
+    btnSchedStart.disabled = !connected || tuning || sched || schedSupported === false ||
+      schedProblem() !== null;
+    btnSchedStop.disabled = !connected || !schedRunning || schedBusy;
+    btnSchedResume.disabled = !connected || tuning || sched;
+  }
+
+  function setAutotuneRunningUI(running) {
+    autotuneRunning = running;
+    refreshControls();
+
+    if (running) {
+      autotuneResultCard.style.display = 'none';
+      // The device aborts autotune if it goes 10s without receiving any
+      // message at all (comm-timeout safety, same watchdog as h(t)
+      // streaming). Unlike streaming, autotune has nothing to naturally
+      // send every tick, so keep it alive with periodic pings for the
+      // duration of the run.
+      if (autotunePingTimer === null) {
+        autotunePingTimer = setInterval(() => sendCommand({ cmd: 'ping' }), AUTOTUNE_PING_INTERVAL_MS);
+      }
+    } else if (autotunePingTimer !== null) {
+      clearInterval(autotunePingTimer);
+      autotunePingTimer = null;
+    }
+  }
+
+  function updateStatus(msg) {
+    statRH.textContent = msg.rh.toFixed(1) + ' %';
+    statSetpoint.textContent = msg.setpoint.toFixed(1) + ' %';
+    statOutput.textContent = msg.output.toFixed(0) + ' %';
+    statFault.textContent = msg.fault ? 'FAULT' : 'OK';
+    statFault.classList.toggle('fault', !!msg.fault);
+    statFault.classList.toggle('ok', !msg.fault);
+    lastSetpoint = msg.setpoint;
+  }
+
+  function updateConfigUI(msg) {
+    inKp.value = msg.kp;
+    inKi.value = msg.ki;
+    inKd.value = msg.kd;
+    gainsConfirm.textContent =
+      'Confirmed by device: Kp=' + msg.kp + ', Ki=' + msg.ki + ', Kd=' + msg.kd + '.';
+
+    inCalOffset.value = msg.calOffset;
+    inCalSlope.value = msg.calSlope;
+    calConfirm.textContent =
+      'Confirmed by device: offset=' + msg.calOffset + ' mV, slope=' + msg.calSlope +
+      ' mV/%RH. PWM window=' + msg.windowMs + 'ms, min on/off=' + msg.minOnMs + '/' +
+      msg.minOffMs + 'ms.';
+
+    // Firmware from before the schedule feature doesn't report schedMax.
+    schedSupported = typeof msg.schedMax === 'number';
+    if (schedSupported) {
+      schedMaxIntervals = msg.schedMax;
+    } else {
+      schedStatus.textContent = 'The firmware on this device has no schedule support — ' +
+        're-flash it with the current firmware (see the README).';
+    }
+    refreshControls();
+  }
+
+  function pushChartPoint(tMs, setpoint, rh) {
+    if (t0 === null) t0 = tMs;
+    const elapsedS = (tMs - t0) / 1000;
+
+    chart.data.labels.push(elapsedS.toFixed(1));
+    chart.data.datasets[0].data.push(setpoint);
+    chart.data.datasets[1].data.push(rh);
+
+    if (chart.data.labels.length > MAX_GRAPH_POINTS) {
+      chart.data.labels.shift();
+      chart.data.datasets[0].data.shift();
+      chart.data.datasets[1].data.shift();
+    }
+    chart.update('none');
+  }
+
+  function pushTelemetry(msg) {
+    dataLog.push({ t: msg.t, setpoint: msg.setpoint, rh: msg.rh, output: msg.output });
+    pushChartPoint(msg.t, msg.setpoint, msg.rh);
+  }
+
+  function pushAutotuneStatus(msg) {
+    autotuneStatusEl.textContent =
+      'Running — cycle ' + msg.cycle + ', RH ' + msg.rh.toFixed(1) + '% (target ' +
+      msg.setpoint.toFixed(1) + '%)';
+    // Reuse the existing chart so the operator can watch the oscillation
+    // develop; not added to the CSV log, which is scoped to normal-mode
+    // telemetry (duty isn't meaningful during relay driving).
+    pushChartPoint(msg.t, msg.setpoint, msg.rh);
+  }
+
+  function showAutotuneResult(msg) {
+    setAutotuneRunningUI(false);
+    if (msg.success) {
+      lastAutotuneResult = msg;
+      autotuneStatusEl.textContent = 'Autotune complete.';
+      autotuneResultText.innerHTML =
+        'Ku = ' + msg.ku.toFixed(3) + ', Pu = ' + msg.pu.toFixed(1) + ' s<br>' +
+        'Kp = ' + msg.kp.toFixed(3) + ', Ki = ' + msg.ki.toFixed(4) +
+        ', Kd = ' + msg.kd.toFixed(3);
+      autotuneResultCard.style.display = 'block';
+    } else {
+      lastAutotuneResult = null;
+      autotuneStatusEl.textContent = 'Autotune failed: ' + msg.reason;
+      autotuneResultCard.style.display = 'none';
+    }
+  }
+
+  // ---- Serial I/O ----
+  // Writes are queued one behind the other: the port's writer can only be
+  // held by one caller at a time, and stream ticks, pings and schedule
+  // uploads can otherwise overlap.
+  let sendQueue = Promise.resolve();
+  function sendCommand(obj) {
+    sendQueue = sendQueue.then(async () => {
+      if (!port || !port.writable) return;
+      const writer = port.writable.getWriter();
+      try {
+        const encoder = new TextEncoder();
+        await writer.write(encoder.encode(JSON.stringify(obj) + '\n'));
+      } finally {
+        writer.releaseLock();
+      }
+    }).catch((err) => console.error('Send failed:', err));
+    return sendQueue;
+  }
+
+  function handleLine(line) {
+    line = line.trim();
+    if (!line) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch (e) {
+      return; // ignore malformed/partial lines
+    }
+    if (needDeviceSync) {
+      // Opening the port restarts most Arduino boards, and the bootloader
+      // swallows anything sent in the first second or two. The first line
+      // the device sends proves the firmware is up, so ask again now.
+      needDeviceSync = false;
+      sendCommand({ cmd: 'getConfig' }).then(() => sendCommand({ cmd: 'schedGet' }));
+    }
+    if (msg.type === 'telemetry') {
+      updateStatus(msg);
+      pushTelemetry(msg);
+      schedOnTelemetry(msg);
+    } else if (msg.type === 'sched') {
+      schedOnStatus(msg);
+    } else if (msg.type === 'schedAck') {
+      schedOnAck(msg);
+    } else if (msg.type === 'config') {
+      updateConfigUI(msg);
+    } else if (msg.type === 'autotune') {
+      pushAutotuneStatus(msg);
+    } else if (msg.type === 'autotuneResult') {
+      showAutotuneResult(msg);
+    }
+  }
+
+  async function readLoop() {
+    const textDecoder = new TextDecoderStream();
+    readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
+    reader = textDecoder.readable.getReader();
+    let buffer = '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) handleLine(line);
+      }
+    } catch (err) {
+      console.error('Read loop ended:', err);
+    } finally {
+      try { reader.releaseLock(); } catch (e) { /* already released */ }
+    }
+  }
+
+  async function connectSerial() {
+    if (!('serial' in navigator)) {
+      alert('Web Serial API is not available in this browser. Use Chrome or Edge.');
+      return;
+    }
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: BAUD_RATE });
+      setConnectedUI(true);
+      connDetail.textContent = 'Port open at ' + BAUD_RATE + ' baud.';
+      needDeviceSync = true;
+      readLoop();
+      await sendCommand({ cmd: 'getConfig' });
+    } catch (err) {
+      console.error(err);
+      connDetail.textContent = 'Connection failed: ' + err.message;
+    }
+  }
+
+  async function disconnectSerial() {
+    try {
+      if (reader) {
+        await reader.cancel().catch(() => {});
+      }
+      if (readableStreamClosed) {
+        await readableStreamClosed.catch(() => {});
+      }
+      if (port) {
+        await port.close();
+      }
+    } catch (err) {
+      console.error('Error during disconnect:', err);
+    } finally {
+      port = null;
+      reader = null;
+      readableStreamClosed = null;
+      setConnectedUI(false);
+      connDetail.textContent = 'Disconnected.';
+    }
+  }
+
+  if ('serial' in navigator) {
+    navigator.serial.addEventListener('disconnect', (event) => {
+      if (event.target === port) {
+        port = null;
+        reader = null;
+        setConnectedUI(false);
+        connDetail.textContent = 'Device unplugged.';
+      }
+    });
+  }
+
+  // ---- Setpoint: constant mode ----
+  btnSetConstant.addEventListener('click', () => {
+    stopStream();
+    const value = parseFloat(inConstantSetpoint.value);
+    if (Number.isNaN(value)) return;
+    sendCommand({ cmd: 'setSetpoint', value });
+  });
+
+  // ---- Setpoint: h(t) stream mode ----
+  function applyPreset(name) {
+    if (name === 'ramp') inExpr.value = '20 + 0.5*t';
+    else if (name === 'sine') inExpr.value = '50 + 20*sin(t/30)';
+    else if (name === 'step') inExpr.value = 'floor(t/60)*10 % 100';
+  }
+  document.getElementById('btnPresetRamp').addEventListener('click', () => applyPreset('ramp'));
+  document.getElementById('btnPresetSine').addEventListener('click', () => applyPreset('sine'));
+  document.getElementById('btnPresetStep').addEventListener('click', () => applyPreset('step'));
+
+  function startStream() {
+    let compiled;
+    try {
+      compiled = math.compile(inExpr.value);
+      const testVal = compiled.evaluate({ t: 0 });
+      if (typeof testVal !== 'number' || Number.isNaN(testVal)) {
+        throw new Error('expression did not evaluate to a number');
+      }
+    } catch (err) {
+      alert('Invalid h(t) expression: ' + err.message);
+      return;
+    }
+
+    streamCompiled = compiled;
+    streamStartMs = Date.now();
+    streamStatus.textContent = 'Streaming h(t) = ' + inExpr.value;
+
+    const tick = () => {
+      const t = (Date.now() - streamStartMs) / 1000;
+      let value;
+      try {
+        value = streamCompiled.evaluate({ t });
+      } catch (err) {
+        streamStatus.textContent = 'Expression error at t=' + t.toFixed(1) + ': ' + err.message;
+        return;
+      }
+      if (typeof value === 'number' && !Number.isNaN(value)) {
+        sendCommand({ cmd: 'setSetpointStream', value });
+      }
+    };
+
+    tick();
+    streamTimer = setInterval(tick, STREAM_EVAL_INTERVAL_MS);
+    refreshControls();
+  }
+
+  function stopStream() {
+    if (streamTimer !== null) {
+      clearInterval(streamTimer);
+      streamTimer = null;
+      streamStatus.textContent = 'Stream stopped.';
+    }
+    refreshControls();
+  }
+
+  btnStartStream.addEventListener('click', startStream);
+  btnStopStream.addEventListener('click', stopStream);
+
+  // ---- Tuning / calibration apply ----
+  btnApplyGains.addEventListener('click', () => {
+    const kp = parseFloat(inKp.value);
+    const ki = parseFloat(inKi.value);
+    const kd = parseFloat(inKd.value);
+    if ([kp, ki, kd].some(Number.isNaN)) return;
+    gainsConfirm.textContent = 'Applying…';
+    sendCommand({ cmd: 'setGains', kp, ki, kd });
+  });
+
+  btnApplyCal.addEventListener('click', () => {
+    const offset = parseFloat(inCalOffset.value);
+    const slope = parseFloat(inCalSlope.value);
+    if ([offset, slope].some(Number.isNaN)) return;
+    calConfirm.textContent = 'Applying…';
+    sendCommand({ cmd: 'setCalibration', offset, slope });
+  });
+
+  // ---- Autotune ----
+  btnStartAutotune.addEventListener('click', () => {
+    stopStream(); // don't run h(t) streaming and autotune at the same time
+    const setpoint = parseFloat(inAutotuneSetpoint.value);
+    const hysteresis = parseFloat(inAutotuneHysteresis.value);
+    const relayOutput = parseFloat(inAutotuneRelay.value);
+    if ([setpoint, hysteresis, relayOutput].some(Number.isNaN)) return;
+
+    setAutotuneRunningUI(true);
+    autotuneStatusEl.textContent = 'Starting autotune…';
+    sendCommand({ cmd: 'startAutotune', value: setpoint, hysteresis, relayOutput });
+  });
+
+  btnStopAutotune.addEventListener('click', () => {
+    sendCommand({ cmd: 'abortAutotune' });
+  });
+
+  btnApplyAutotuneGains.addEventListener('click', () => {
+    if (!lastAutotuneResult) return;
+    inKp.value = lastAutotuneResult.kp;
+    inKi.value = lastAutotuneResult.ki;
+    inKd.value = lastAutotuneResult.kd;
+    btnApplyGains.click(); // reuse the existing setGains flow, not auto-sent
+  });
+
+  // ---- Schedule: formatting helpers ----
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  // 3725 -> "1:02:05", 125 -> "2:05" (or "0:02:05" with showHours)
+  function fmtClock(seconds, showHours) {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h > 0 || showHours ? h + ':' + pad2(m) + ':' + pad2(s % 60) : m + ':' + pad2(s % 60);
+  }
+
+  // 5400 -> "1 h 30 m"
+  function fmtDuration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    const parts = [];
+    if (s >= 3600) parts.push(Math.floor(s / 3600) + ' h');
+    if (s % 3600 >= 60) parts.push(Math.floor((s % 3600) / 60) + ' m');
+    if (s % 60 > 0 || parts.length === 0) parts.push((s % 60) + ' s');
+    return parts.join(' ');
+  }
+
+  function fmtRh(rh) { return (Math.round(rh * 10) / 10) + ' %RH'; }
+
+  function loadStored(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch (e) {
+      return null; // storage unavailable or corrupt: behave as if empty
+    }
+  }
+
+  function saveStored(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage unavailable: schedules just won't persist */ }
+  }
+
+  // ---- Schedule: editor ----
+  // A schedule is {segments: [{durationS, rh, ramp}], end: {mode, passes, rh}}
+  // with end.mode one of 'hold' | 'repeat' | 'forever' | 'goto'.
+  function addRow(seg) {
+    const tr = document.createElement('tr');
+    const d = seg ? seg.durationS : 0;
+    const cell = (cls, value, max, step) =>
+      '<td><input type="number" class="' + cls + '" min="0" max="' + max + '" step="' + step +
+      '" placeholder="0" value="' + (value > 0 ? value : '') + '"></td>';
+    tr.innerHTML =
+      '<td class="sched-idx"></td>' +
+      cell('sched-h', Math.floor(d / 3600), 1000, 1) +
+      cell('sched-m', Math.floor((d % 3600) / 60), 59, 1) +
+      cell('sched-s', d % 60, 59, 1) +
+      '<td class="sched-rh-cell"><input type="number" class="sched-rh" min="0" max="100" step="0.1"></td>' +
+      '<td class="sched-ramp-cell"><input type="checkbox" class="sched-ramp" ' +
+        'title="Ramp from the previous humidity instead of stepping"></td>' +
+      '<td class="sched-del-cell"><button class="sched-del" title="Remove this interval">×</button></td>';
+    tr.querySelector('.sched-rh').value = seg && Number.isFinite(seg.rh) ? seg.rh : '';
+    tr.querySelector('.sched-ramp').checked = !!(seg && seg.ramp);
+    schedRows.appendChild(tr);
+  }
+
+  // Reads the table. Blank h/m/s boxes count as 0; a row is valid when its
+  // duration is between 1 s and the firmware's per-interval cap and its RH
+  // is within 0-100.
+  function readRows() {
+    return Array.from(schedRows.children).map((tr) => {
+      const num = (cls) => {
+        const text = tr.querySelector(cls).value.trim();
+        return text === '' ? 0 : Number(text);
+      };
+      const h = num('.sched-h');
+      const m = num('.sched-m');
+      const s = num('.sched-s');
+      const rhText = tr.querySelector('.sched-rh').value.trim();
+      const rh = rhText === '' ? NaN : Number(rhText);
+      const durationS = Math.round(h * 3600 + m * 60 + s);
+      const valid = [h, m, s].every((v) => Number.isFinite(v) && v >= 0) &&
+        durationS >= 1 && durationS <= SCHED_MAX_INTERVAL_S &&
+        Number.isFinite(rh) && rh >= 0 && rh <= 100;
+      return { durationS, rh, ramp: tr.querySelector('.sched-ramp').checked, valid };
+    });
+  }
+
+  function readEnd() {
+    const end = { mode: selSchedEnd.value };
+    if (end.mode === 'repeat') end.passes = Number(inSchedPasses.value);
+    if (end.mode === 'goto') end.rh = Number(inSchedEndRh.value);
+    return end;
+  }
+
+  function editorSchedule() {
+    return {
+      segments: readRows().map((r) => ({ durationS: r.durationS, rh: r.rh, ramp: r.ramp })),
+      end: readEnd(),
+    };
+  }
+
+  // How many times the device goes through the list: 0 means forever.
+  function devicePasses(end) {
+    if (end.mode === 'repeat') return end.passes;
+    return end.mode === 'forever' ? 0 : 1;
+  }
+
+  function totalSeconds(segments) {
+    return segments.reduce((sum, seg) => sum + seg.durationS, 0);
+  }
+
+  // Why the editor's schedule can't be started as it stands, or null.
+  function schedProblem() {
+    const rows = readRows();
+    if (rows.length === 0) return 'Add at least one interval.';
+    if (rows.some((r) => !r.valid)) {
+      return 'Fix the highlighted rows: each needs a duration of at least 1 s ' +
+        '(at most 1000 h) and a humidity between 0 and 100 %RH.';
+    }
+    if (rows.length > schedMaxIntervals) {
+      return 'Too many intervals — this device stores at most ' + schedMaxIntervals + '.';
+    }
+    const end = readEnd();
+    if (end.mode === 'repeat' &&
+        !(Number.isInteger(end.passes) && end.passes >= 2 && end.passes <= 9999)) {
+      return 'The number of times to run must be a whole number from 2 to 9999.';
+    }
+    if (end.mode === 'goto' && !(Number.isFinite(end.rh) && end.rh >= 0 && end.rh <= 100)) {
+      return 'The end setpoint must be between 0 and 100 %RH.';
+    }
+    return null;
+  }
+
+  // Replaces the editor's contents. Entries that aren't usable show up as
+  // highlighted rows to fix rather than being silently dropped.
+  function applySchedule(schedule) {
+    schedRows.innerHTML = '';
+    for (const seg of schedule.segments) {
+      addRow({ durationS: Math.max(0, Math.round(Number(seg.durationS)) || 0), rh: Number(seg.rh), ramp: !!seg.ramp });
+    }
+    const end = schedule.end || {};
+    selSchedEnd.value = ['hold', 'repeat', 'forever', 'goto'].includes(end.mode) ? end.mode : 'hold';
+    if (Number.isFinite(end.passes)) inSchedPasses.value = end.passes;
+    if (Number.isFinite(end.rh)) inSchedEndRh.value = end.rh;
+    onEditorChanged();
+  }
+
+  function onEditorChanged() {
+    const rows = readRows();
+    Array.from(schedRows.children).forEach((tr, i) => {
+      tr.querySelector('.sched-idx').textContent = i + 1;
+      tr.classList.toggle('invalid', !rows[i].valid);
+    });
+
+    const end = readEnd();
+    schedPassesWrap.hidden = end.mode !== 'repeat';
+    schedEndRhWrap.hidden = end.mode !== 'goto';
+
+    const total = totalSeconds(rows.filter((r) => r.valid));
+    let text = rows.length + (rows.length === 1 ? ' interval' : ' intervals') + ' · ' + fmtDuration(total);
+    if (end.mode === 'repeat' && Number.isInteger(end.passes) && end.passes >= 2) {
+      text += ' per pass · ' + fmtDuration(total * end.passes) + ' in all';
+    } else if (end.mode === 'forever') {
+      text += ' per pass';
+    }
+    schedTotal.textContent = text;
+
+    if (!schedRunning && !schedBusy) {
+      saveStored(SCHED_DRAFT_KEY, editorSchedule());
+      const problem = schedProblem();
+      if (problem) schedStatus.textContent = problem;
+      else if (schedSupported !== false) schedStatus.textContent = 'No schedule running.';
+    }
+    refreshControls();
+    renderPreview();
+  }
+
+  schedFieldset.addEventListener('input', onEditorChanged);
+  schedFieldset.addEventListener('change', onEditorChanged);
+  schedRows.addEventListener('click', (event) => {
+    if (!event.target.classList.contains('sched-del')) return;
+    event.target.closest('tr').remove();
+    onEditorChanged();
+  });
+  btnSchedAddRow.addEventListener('click', () => {
+    // A new row starts as a copy of the last one, with the humidity selected
+    // ready to overtype — the common case when stepping through humidities
+    // at a fixed interval.
+    const rows = readRows();
+    const last = rows[rows.length - 1];
+    addRow(last && last.valid ? { durationS: last.durationS, rh: last.rh, ramp: false }
+                              : { durationS: 600, rh: 50, ramp: false });
+    onEditorChanged();
+    schedRows.lastElementChild.querySelector('.sched-rh').select();
+  });
+
+  // ---- Schedule: piecewise preview ----
+  // Vertices of the planned profile over one pass. A step interval is a flat
+  // line at its RH; a ramp interval runs from the previous RH to its own.
+  function profilePoints(segments, fromRh) {
+    const points = [];
+    let t = 0;
+    let previous = fromRh;
+    for (const seg of segments) {
+      points.push({ x: t, y: seg.ramp && previous !== null ? previous : seg.rh });
+      t += seg.durationS;
+      points.push({ x: t, y: seg.rh });
+      previous = seg.rh;
+    }
+    return points;
+  }
+
+  // Tick spacing that lands on round clock times and gives at most ~8 ticks.
+  function niceTimeStep(total) {
+    const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+    for (const step of steps) {
+      if (total / step <= 8) return step;
+    }
+    return 86400 * Math.ceil(total / 86400 / 8);
+  }
+
+  function renderPreview() {
+    const following = schedRunning && activeRun !== null;
+    const segments = following ? activeRun.segments : readRows().filter((r) => r.valid);
+    const total = totalSeconds(segments);
+
+    // What a ramping first interval starts from: on a repeat pass, the last
+    // interval's RH; otherwise the setpoint the run started (or would start) at.
+    let fromRh = lastSetpoint;
+    if (following) {
+      fromRh = schedPos && schedPos.pass > 0 ? segments[segments.length - 1].rh : activeRun.fromRh;
+    }
+
+    schedChart.data.datasets[0].data = profilePoints(segments, fromRh);
+    schedChart.data.datasets[1].data = following ? schedActual : [];
+    if (following && schedPos) {
+      const x = Math.min(total, Math.max(0, schedPos.el - schedPos.pass * total));
+      schedChart.data.datasets[2].data = [{ x, y: 0 }, { x, y: 100 }];
+    } else {
+      schedChart.data.datasets[2].data = [];
+    }
+    schedChart.options.scales.x.max = total > 0 ? total : 60;
+    schedChart.update('none');
+  }
+
+  // ---- Schedule: saved schedules ----
+  function refreshSavedList(selectName) {
+    const saved = loadStored(SCHED_SAVED_KEY) || {};
+    const names = Object.keys(saved).sort((a, b) => a.localeCompare(b));
+    selSchedSaved.innerHTML = '';
+    if (names.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No saved schedules yet';
+      selSchedSaved.appendChild(opt);
+    }
+    for (const name of names) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      selSchedSaved.appendChild(opt);
+    }
+    if (selectName && names.includes(selectName)) selSchedSaved.value = selectName;
+    refreshControls();
+  }
+
+  function isScheduleShaped(schedule) {
+    return !!schedule && Array.isArray(schedule.segments) && schedule.segments.length > 0;
+  }
+
+  btnSchedSave.addEventListener('click', () => {
+    const name = inSchedName.value.trim();
+    if (!name) {
+      alert('Give the schedule a name first.');
+      inSchedName.focus();
+      return;
+    }
+    const saved = loadStored(SCHED_SAVED_KEY) || {};
+    if (name in saved && !confirm('Replace the saved schedule "' + name + '"?')) return;
+    saved[name] = editorSchedule();
+    saveStored(SCHED_SAVED_KEY, saved);
+    refreshSavedList(name);
+  });
+
+  btnSchedLoad.addEventListener('click', () => {
+    const saved = loadStored(SCHED_SAVED_KEY) || {};
+    const schedule = saved[selSchedSaved.value];
+    if (!isScheduleShaped(schedule)) return;
+    inSchedName.value = selSchedSaved.value;
+    applySchedule(schedule);
+  });
+
+  btnSchedDelete.addEventListener('click', () => {
+    const name = selSchedSaved.value;
+    if (!name || !confirm('Delete the saved schedule "' + name + '"?')) return;
+    const saved = loadStored(SCHED_SAVED_KEY) || {};
+    delete saved[name];
+    saveStored(SCHED_SAVED_KEY, saved);
+    refreshSavedList();
+  });
+
+  btnSchedExport.addEventListener('click', () => {
+    const name = inSchedName.value.trim() || 'schedule';
+    const body = JSON.stringify(Object.assign({ format: 'humidistat-schedule', version: 1, name }, editorSchedule()), null, 2);
+    const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name.replace(/[^\w.-]+/g, '_') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  btnSchedImport.addEventListener('click', () => fileSchedImport.click());
+  fileSchedImport.addEventListener('change', async () => {
+    const file = fileSchedImport.files[0];
+    fileSchedImport.value = ''; // so picking the same file again still fires
+    if (!file) return;
+    let schedule;
+    try {
+      schedule = JSON.parse(await file.text());
+    } catch (err) {
+      schedule = null;
+    }
+    if (!isScheduleShaped(schedule)) {
+      alert('"' + file.name + '" is not a schedule file exported from this panel.');
+      return;
+    }
+    inSchedName.value = typeof schedule.name === 'string' ? schedule.name : '';
+    applySchedule(schedule);
+  });
+
+  selSchedSaved.addEventListener('change', refreshControls);
+
+  // ---- Schedule: running it on the device ----
+  function saveActiveRun() { saveStored(SCHED_RUN_KEY, activeRun); }
+
+  // Sends one schedule command and resolves with the device's schedAck for
+  // it. The upload is paced this way (one line, wait, next line) because the
+  // board's serial receive buffer is only 64 bytes; a line that gets no ack
+  // is simply sent again, which the firmware treats as harmless.
+  function ackCommand(obj, name, index) {
+    return new Promise((resolve, reject) => {
+      let attempts = 0;
+      const attempt = () => {
+        if (!connected) {
+          pendingAck = null;
+          reject(new Error('the device was disconnected'));
+        } else if (attempts >= SCHED_ACK_ATTEMPTS) {
+          pendingAck = null;
+          reject(new Error('no reply from the device — has the current firmware been flashed?'));
+        } else {
+          attempts++;
+          sendCommand(obj);
+          pendingAck.timer = setTimeout(attempt, SCHED_ACK_TIMEOUT_MS);
+        }
+      };
+      pendingAck = { name, index, resolve, reject, timer: null };
+      attempt();
+    });
+  }
+
+  function schedOnAck(msg) {
+    if (!pendingAck || msg.cmd !== pendingAck.name) return;
+    if (pendingAck.index !== undefined && msg.i !== pendingAck.index) return;
+    const pending = pendingAck;
+    pendingAck = null;
+    clearTimeout(pending.timer);
+    if (msg.ok) pending.resolve(msg);
+    else pending.reject(new Error(msg.reason || 'refused by the device'));
+  }
+
+  // Uploads run.segments and starts the run. With resuming set, the run is
+  // started part-way through, at the point it would have reached by now had
+  // the board not restarted.
+  async function beginRun(run, resuming) {
+    schedBusy = true;
+    schedResume.hidden = true;
+    if (!resuming) activeRun = null;
+    schedStatus.textContent = 'Uploading the schedule…';
+    refreshControls();
+    try {
+      const n = run.segments.length;
+      await ackCommand({ cmd: 'schedClear' }, 'clear');
+      for (let i = 0; i < n; i++) {
+        schedStatus.textContent = 'Uploading interval ' + (i + 1) + ' of ' + n + '…';
+        const seg = run.segments[i];
+        await ackCommand({ cmd: 'schedAdd', i, dur: seg.durationS, rh: seg.rh, ramp: seg.ramp }, 'add', i);
+      }
+
+      const start = { cmd: 'schedStart', n, passes: devicePasses(run.end), from: run.fromRh };
+      if (run.end.mode === 'goto') start.endRh = run.end.rh;
+      let offsetS = 0;
+      if (resuming) {
+        offsetS = Math.max(0, Math.floor((Date.now() - run.startedAt) / 1000));
+        start.at = offsetS;
+      }
+      lastSchedState = null;
+      await ackCommand(start, 'start');
+
+      // A resume that lands past the end of the run finishes on the spot;
+      // the device's "done" status can be handled before this line runs.
+      if (lastSchedState !== 'done') {
+        activeRun = {
+          segments: run.segments,
+          end: run.end,
+          fromRh: run.fromRh,
+          startedAt: resuming ? run.startedAt : Date.now(),
+        };
+        saveActiveRun();
+        schedActual.length = 0;
+        schedActualPass = null;
+        if (lastSchedState !== 'run') schedStatus.textContent = 'Schedule started.';
+      }
+    } catch (err) {
+      schedStatus.textContent = 'Could not start the schedule: ' + err.message;
+    } finally {
+      schedBusy = false;
+      refreshControls();
+      renderPreview();
+    }
+  }
+
+  btnSchedStart.addEventListener('click', () => {
+    const problem = schedProblem();
+    if (problem) {
+      schedStatus.textContent = problem;
+      return;
+    }
+    stopStream(); // h(t) streaming would immediately override the schedule
+    const schedule = editorSchedule();
+    beginRun({
+      segments: schedule.segments,
+      end: schedule.end,
+      fromRh: lastSetpoint !== null ? lastSetpoint : schedule.segments[0].rh,
+    }, false);
+  });
+
+  btnSchedStop.addEventListener('click', async () => {
+    const run = activeRun;
+    schedBusy = true;
+    activeRun = null; // so the device's "idle" status isn't read as an interrupted run
+    refreshControls();
+    try {
+      await ackCommand({ cmd: 'schedStop' }, 'stop');
+      saveActiveRun();
+      schedStatus.textContent = 'Schedule stopped — holding ' +
+        (lastSetpoint !== null ? fmtRh(lastSetpoint) : 'the current setpoint') + '.';
+    } catch (err) {
+      activeRun = run;
+      schedStatus.textContent = 'Could not stop the schedule: ' + err.message;
+    } finally {
+      schedBusy = false;
+      refreshControls();
+      renderPreview();
+    }
+  });
+
+  btnSchedResume.addEventListener('click', () => {
+    if (activeRun) beginRun(activeRun, true);
+  });
+
+  btnSchedDiscard.addEventListener('click', () => {
+    activeRun = null;
+    saveActiveRun();
+    schedResume.hidden = true;
+    onEditorChanged();
+  });
+
+  // The device says no schedule is running, but this browser started one
+  // that (going by the clock) shouldn't have finished yet: the board was
+  // restarted or lost power mid-run. Offer to pick it back up.
+  function offerResume() {
+    const total = totalSeconds(activeRun.segments);
+    const passes = devicePasses(activeRun.end);
+    const elapsed = (Date.now() - activeRun.startedAt) / 1000;
+    if (passes !== 0 && elapsed >= total * passes) {
+      activeRun = null;
+      saveActiveRun();
+      schedStatus.textContent = 'The schedule finished while this panel was away.';
+      return;
+    }
+    schedResumeText.textContent =
+      'The schedule started ' + new Date(activeRun.startedAt).toLocaleString() +
+      ' is no longer running on the device. The board restarts whenever the USB serial ' +
+      'port is opened, and a restart or power loss ends a run. Resume picks it up where ' +
+      'it should be by now (about ' + fmtClock(elapsed) + ' in); Discard forgets it.';
+    schedResume.hidden = false;
+    schedStatus.textContent = 'Schedule interrupted.';
+  }
+
+  function schedOnStatus(msg) {
+    const wasRunning = schedRunning;
+    lastSchedState = msg.state;
+
+    if (msg.state === 'run') {
+      schedRunning = true;
+      schedResume.hidden = true;
+      // A run with a different number of intervals isn't the one this browser
+      // started (another computer did); don't draw progress against the wrong rows.
+      if (!schedBusy && activeRun && activeRun.segments.length !== msg.n) {
+        activeRun = null;
+        saveActiveRun();
+      }
+      if (!wasRunning && !schedBusy && activeRun) {
+        // The table may have been edited since (or the page reloaded); show
+        // the intervals that are actually running.
+        applySchedule(activeRun);
+      }
+      schedPos = { el: msg.el, pass: msg.pass };
+      if (msg.pass !== schedActualPass) {
+        schedActual.length = 0;
+        schedActualPass = msg.pass;
+      }
+
+      let text = 'Running — interval ' + (msg.seg + 1) + ' of ' + msg.n +
+        ' · ' + fmtClock(msg.rem) + ' left in this interval';
+      if (activeRun) {
+        const total = totalSeconds(activeRun.segments);
+        if (msg.passes === 0) {
+          text += ' · ' + fmtClock(total - (msg.el - msg.pass * total)) + ' left in this pass';
+        } else {
+          text += ' · ' + fmtClock(total * msg.passes - msg.el) + ' left overall';
+        }
+      }
+      if (msg.passes !== 1) {
+        text += ' · pass ' + (msg.pass + 1) + (msg.passes === 0 ? '' : ' of ' + msg.passes);
+      }
+      if (!activeRun && !schedBusy) text += ' (started from another browser, so no preview)';
+      schedStatus.textContent = text;
+      Array.from(schedRows.children).forEach((tr, i) => {
+        tr.classList.toggle('active', activeRun !== null && i === msg.seg);
+      });
+    } else {
+      schedRunning = false;
+      schedPos = null;
+      Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
+      if (msg.state === 'done') {
+        if (wasRunning || activeRun) {
+          let holding = 'the end humidity';
+          if (activeRun) {
+            const end = activeRun.end;
+            holding = fmtRh(end.mode === 'goto' ? end.rh : activeRun.segments[activeRun.segments.length - 1].rh);
+          }
+          schedStatus.textContent = 'Schedule finished ' + new Date().toLocaleTimeString() +
+            ' — now holding ' + holding + '.';
+        }
+        activeRun = null;
+        saveActiveRun();
+      } else if (!schedBusy) {
+        if (activeRun) offerResume();
+        else if (wasRunning) schedStatus.textContent = 'Schedule stopped.';
+      }
+    }
+    refreshControls();
+    renderPreview();
+  }
+
+  function schedOnTelemetry(msg) {
+    if (!schedRunning || !activeRun || !schedPos) return;
+    const total = totalSeconds(activeRun.segments);
+    schedActual.push({ x: schedPos.el - schedPos.pass * total, y: msg.rh });
+    if (schedActual.length > SCHED_ACTUAL_MAX_POINTS) {
+      // Long runs: thin the trace to every other point rather than grow forever.
+      const thinned = schedActual.filter((_, i) => i % 2 === 0);
+      schedActual.length = 0;
+      schedActual.push(...thinned);
+    }
+    renderPreview();
+  }
+
+  function schedOnDisconnect() {
+    if (schedRunning) {
+      schedStatus.textContent = 'Disconnected — the schedule carries on running on the device while it stays powered.';
+    } else if (schedSupported === false) {
+      schedStatus.textContent = 'No schedule running.'; // the next device may well support it
+    }
+    schedRunning = false;
+    schedPos = null;
+    schedSupported = null;
+    schedResume.hidden = true;
+    Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
+    renderPreview();
+  }
+
+  // ---- Schedule: initial contents ----
+  (function initSchedule() {
+    const storedRun = loadStored(SCHED_RUN_KEY);
+    const draft = loadStored(SCHED_DRAFT_KEY);
+    if (isScheduleShaped(storedRun) && Number.isFinite(storedRun.startedAt)) {
+      // Show the schedule that was started from this browser; what to do
+      // about it (follow, resume, or forget) is decided once the device
+      // reports its state after connecting.
+      activeRun = storedRun;
+      applySchedule(storedRun);
+      schedStatus.textContent = 'A schedule was started from here on ' +
+        new Date(storedRun.startedAt).toLocaleString() + '. Connect to see how it is doing.';
+    } else if (isScheduleShaped(draft)) {
+      applySchedule(draft);
+    } else {
+      applySchedule({
+        segments: [
+          { durationS: 20 * 60, rh: 50, ramp: false },
+          { durationS: 90 * 60, rh: 25, ramp: false },
+        ],
+        end: { mode: 'hold' },
+      });
+    }
+    refreshSavedList();
+  })();
+
+  // ---- CSV export ----
+  btnExport.addEventListener('click', () => {
+    const rows = ['timestamp_ms,setpoint_rh,actual_rh,output_duty_pct'];
+    for (const d of dataLog) {
+      rows.push([d.t, d.setpoint, d.rh, d.output].join(','));
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'humidistat_log_' + Date.now() + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  // ---- Connect / disconnect buttons ----
+  btnConnect.addEventListener('click', connectSerial);
+  btnDisconnect.addEventListener('click', disconnectSerial);
+
+  setConnectedUI(false);
+})();
+</script>
+
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Humidistat Control Panel</title>
+<title>Humidistat Control Panel (Nano)</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.js"></script>
 <style>
@@ -181,6 +181,11 @@
     font-size: 14px;
   }
   [hidden] { display: none !important; }
+  .header-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .header-link { color: var(--accent); font-size: 13px; text-decoration: none; border: 1px solid var(--panel-border); border-radius: 6px; padding: 5px 10px; }
+  .header-link:hover { background: #2f3d4f; }
+  .device-note { border-left: 3px solid var(--accent); padding-left: 8px; }
+  label.field select { display: block; width: 100%; margin-top: 4px; }
 
   /* ---- Schedule panel ---- */
   .sched-layout {
@@ -273,9 +278,12 @@
 <header>
   <div>
     <h1>Humidistat Control Panel</h1>
-    <div class="sub">Time-proportioning RH control — USB Serial / Web Serial API</div>
+    <div class="sub">Nano build (AHT20 sensor, screen and knob) — USB Serial / Web Serial API. For the Mega build use humidistat_mega.html.</div>
   </div>
-  <div class="conn-badge" id="connBadge">Disconnected</div>
+  <div class="header-right">
+    <a class="header-link" href="wiring.html" target="_blank" rel="noopener">Wiring diagram</a>
+    <div class="conn-badge" id="connBadge">Disconnected</div>
+  </div>
 </header>
 
 <main class="grid">
@@ -296,7 +304,11 @@
       <div class="stat"><span class="label">Setpoint</span><span class="value" id="statSetpoint">—</span></div>
       <div class="stat"><span class="label">Valve duty (% wet)</span><span class="value" id="statOutput">—</span></div>
       <div class="stat"><span class="label">Fault</span><span class="value ok" id="statFault">—</span></div>
+      <div class="stat" id="statModeWrap"><span class="label">Mode</span><span class="value" id="statMode">—</span></div>
+      <div class="stat" id="statTempWrap" hidden><span class="label">Temperature</span><span class="value" id="statTemp">—</span></div>
+      <div class="stat" id="statPresWrap" hidden><span class="label">Air pressure</span><span class="value" id="statPres">—</span></div>
     </div>
+    <div class="confirm-note device-note" id="deviceNote" hidden></div>
   </section>
 
   <section class="panel" id="panel-tuning">
@@ -341,23 +353,24 @@
   </section>
 
   <section class="panel" id="panel-calibration">
-    <h2>Sensor Calibration</h2>
-    <label class="field">Zero-offset voltage (mV at 0% RH)
-      <input type="number" id="inCalOffset" step="0.1" value="0">
-    </label>
-    <label class="field">Slope (mV per %RH)
-      <input type="number" id="inCalSlope" step="0.1" value="0">
+    <h2>Sensor</h2>
+
+    <div class="confirm-note" id="sensorDetected">Connect to see which parts the device found.</div>
+
+    <h3>Humidity correction</h3>
+    <label class="field">Offset added to the AHT20 reading (%RH, −20 to +20)
+      <input type="number" id="inRhOffset" step="0.1" min="-20" max="20" value="0">
     </label>
     <div class="panel-actions">
-      <button class="primary" id="btnApplyCal" disabled>Apply</button>
+      <button class="primary" id="btnApplyRhOffset" disabled>Apply</button>
     </div>
-    <div class="confirm-note" id="calConfirm">Not yet confirmed by device. Enter the values from this sensor's individual calibration slip — a slope of 0 makes the device fall back to the generic datasheet curve.</div>
+    <div class="confirm-note" id="rhOffsetConfirm">The AHT20 comes calibrated from the factory. Leave this at 0 unless you have checked it against a reference, such as a saturated salt solution.</div>
   </section>
 
   <section class="panel" id="panel-setpoint">
     <h2>Setpoint</h2>
 
-    <div class="confirm-note" id="setpointLock" hidden style="margin:0 0 10px 0;">A schedule is running — stop it to set the humidity by hand.</div>
+    <div class="confirm-note" id="setpointLock" hidden style="margin:0 0 10px 0;">A schedule or autotune is running — stop it to set the humidity by hand.</div>
 
     <h3>Constant</h3>
     <div class="row">
@@ -453,7 +466,7 @@
             <button id="btnSchedDiscard">Discard</button>
           </div>
         </div>
-        <div class="confirm-note">The schedule is uploaded to the device and runs there, so it keeps going if this tab is closed or the computer sleeps, as long as the Arduino stays powered. Reconnecting over USB restarts the board, which ends a run — the panel then offers to resume it where it should be by then.</div>
+        <div class="confirm-note">The schedule runs in this browser tab, which sends the device a new target every second. <b>Keep this tab open and the computer awake</b> until it finishes (the panel asks the screen to stay on while a run is going). If the device hears nothing for 10 s, for example because the tab was closed, the laptop slept or the cable came out, it closes the valve (dry) and shows WEB APP SILENT. Reopen the panel, connect and press Resume to carry on from where the schedule should be by then.</div>
       </div>
 
     </div>
@@ -490,17 +503,22 @@
   const statSetpoint = document.getElementById('statSetpoint');
   const statOutput = document.getElementById('statOutput');
   const statFault = document.getElementById('statFault');
+  const statMode = document.getElementById('statMode');
+  const statTempWrap = document.getElementById('statTempWrap');
+  const statTemp = document.getElementById('statTemp');
+  const statPresWrap = document.getElementById('statPresWrap');
+  const statPres = document.getElementById('statPres');
+  const deviceNote = document.getElementById('deviceNote');
+  const sensorDetected = document.getElementById('sensorDetected');
+  const inRhOffset = document.getElementById('inRhOffset');
+  const btnApplyRhOffset = document.getElementById('btnApplyRhOffset');
+  const rhOffsetConfirm = document.getElementById('rhOffsetConfirm');
 
   const inKp = document.getElementById('inKp');
   const inKi = document.getElementById('inKi');
   const inKd = document.getElementById('inKd');
   const btnApplyGains = document.getElementById('btnApplyGains');
   const gainsConfirm = document.getElementById('gainsConfirm');
-
-  const inCalOffset = document.getElementById('inCalOffset');
-  const inCalSlope = document.getElementById('inCalSlope');
-  const btnApplyCal = document.getElementById('btnApplyCal');
-  const calConfirm = document.getElementById('calConfirm');
 
   const inConstantSetpoint = document.getElementById('inConstantSetpoint');
   const btnSetConstant = document.getElementById('btnSetConstant');
@@ -553,41 +571,64 @@
   let reader = null;
   let readableStreamClosed = null;
   let connected = false;
+  let needDeviceSync = false;  // ask for the config once the board has booted
+  let resumeChecked = false;   // looked for an interrupted schedule since connecting
 
-  // ---- Setpoint-stream (h(t)) state ----
+  // ---- Latest telemetry ----
+  let lastSetpoint = null;  // the device's setpoint
+  let lastRh = null;
+  let lastDeviceT = 0;
+  let lastFault = false;
+
+  // ---- Runs driven from this panel ----
+  // The Nano only holds a constant target. Schedules, h(t) and autotune run
+  // here and send the device a value every second; if that stops for 10 s
+  // the device closes the valve (dry). Sends happen on a timer and also on
+  // every telemetry line (every 1.5 s): Chrome slows timers in background
+  // tabs to once a minute, but reading the serial port is not slowed, so
+  // the device keeps hearing from the panel while the tab is hidden.
+  // At most one run is active at a time.
+  const SEND_INTERVAL_MS = 1000;
+  const MIN_SEND_GAP_MS = 900;
+  let lastRunSendMs = 0;
+  let lastSentTarget = null;  // last setpoint streamed, held when a run stops
+
+  // h(t)
   let streamTimer = null;
   let streamCompiled = null;
   let streamStartMs = null;
+  let streamExprText = '';
+  let streamConfirmed = false;  // telemetry shows the device following it
 
-  // ---- Autotune state ----
-  const AUTOTUNE_PING_INTERVAL_MS = 3000; // well under the device's 10s comm-timeout
-  let autotuneRunning = false;
+  // Autotune (relay feedback, Astrom-Hagglund; same rules the Mega firmware used)
+  const TUNE_MIN_RELAY = 5;
+  const TUNE_MAX_RELAY = 50;
+  const TUNE_CYCLES_TO_AVERAGE = 4;
+  const TUNE_MAX_CYCLES = 12;
+  const TUNE_TOLERANCE = 0.15;  // amplitude spread allowed across averaged cycles
+  let tune = null;              // the running autotune, or null
   let lastAutotuneResult = null;
-  let autotunePingTimer = null;
 
-  // ---- Schedule state ----
+  // Schedule
   const SCHED_SAVED_KEY = 'humidistat.schedules';     // {name: schedule}
   const SCHED_DRAFT_KEY = 'humidistat.scheduleDraft'; // the editor's contents
   const SCHED_RUN_KEY = 'humidistat.activeRun';       // the run started from here
-  const SCHED_MAX_INTERVAL_S = 3600000; // firmware's Config::SCHEDULE_MAX_SEGMENT_S
-  const SCHED_ACK_TIMEOUT_MS = 1000;
-  const SCHED_ACK_ATTEMPTS = 3;
+  const SCHED_MAX_INTERVAL_S = 3600000; // 1000 h
+  const SCHED_MAX_INTERVALS = 99;       // the device screen shows "n/N" with two digits
   const SCHED_ACTUAL_MAX_POINTS = 3000;
-  let schedMaxIntervals = 64;  // replaced by the device's config echo
-  let schedSupported = null;   // null until a config echo says either way
-  let schedRunning = false;    // the device reports a run in progress
-  let schedBusy = false;       // an upload / start / stop exchange is in flight
-  // The run this browser started: {segments, end, fromRh, startedAt}. Kept in
-  // localStorage so the run can be followed, or resumed after the board
-  // resets, from a reopened tab.
+  // The run started from this browser: {segments, end, fromRh, startedAt}.
+  // Kept in localStorage so it can be resumed after the tab or the device
+  // went away.
   let activeRun = null;
-  let schedPos = null;         // {el, pass} from the latest device status
-  let lastSchedState = null;
-  let pendingAck = null;
-  let needDeviceSync = false;
-  let lastSetpoint = null;     // latest setpoint seen in telemetry
+  let schedRunning = false;    // this panel is sending the run right now
+  let schedConfirmed = false;  // telemetry shows the device following it
+  let schedTimer = null;
+  let schedPos = null;         // {pass, within} at the latest tick
   const schedActual = [];      // measured RH against schedule time, this pass
   let schedActualPass = null;
+
+  // Keeps the screen (and so the computer) awake while a run is going.
+  let wakeLock = null;
 
   // ---- Telemetry log for graph + CSV export ----
   const dataLog = [];
@@ -698,35 +739,101 @@
   });
 
   // ---- UI helpers ----
+  function round2(v) { return Math.round(v * 100) / 100; }
+
+  // Tells the device to hold `value`. Remembered straight away, since the
+  // telemetry that confirms it is up to 1.5 s behind. Unlike streamed
+  // values, a hold is sent once, and the Nano's 64-byte receive buffer can
+  // drop a line that arrives while it is busy; a lost hold would leave it
+  // waiting for a stream that has ended, and it would go dry. So the hold
+  // is checked against telemetry and sent again if it didn't take.
+  const HOLD_CONFIRM_MS = 3000;
+  const HOLD_TRIES = 3;
+  let pendingHold = null;  // {value, sentAt, tries}
+
+  function sendHold(value) {
+    lastSetpoint = round2(value);
+    lastSentTarget = lastSetpoint;
+    pendingHold = { value: lastSetpoint, sentAt: Date.now(), tries: 1 };
+    return sendCommand({ cmd: 'setSetpoint', value: lastSetpoint });
+  }
+
+  function checkPendingHold(msg) {
+    if (!pendingHold) return;
+    if (msg.mode === 'hold' && Math.abs(msg.setpoint - pendingHold.value) < 0.01) {
+      pendingHold = null;
+    } else if (Date.now() - pendingHold.sentAt > HOLD_CONFIRM_MS) {
+      if (pendingHold.tries >= HOLD_TRIES) {
+        deviceNote.textContent = new Date().toLocaleTimeString() + ': the device did not confirm holding ' +
+          fmtRh(pendingHold.value) + '. Check the connection, then set the humidity again.';
+        deviceNote.hidden = false;
+        pendingHold = null;
+      } else {
+        pendingHold.tries++;
+        pendingHold.sentAt = Date.now();
+        sendCommand({ cmd: 'setSetpoint', value: pendingHold.value });
+      }
+    }
+  }
+
+  function anyRunActive() {
+    return schedRunning || streamTimer !== null || tune !== null;
+  }
+
+  async function acquireWakeLock() {
+    if (wakeLock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch (e) { /* not allowed here: the run still works while the computer stays awake */ }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (anyRunActive()) acquireWakeLock(); // the lock is dropped when the tab is hidden
+  });
+
+  window.addEventListener('beforeunload', (event) => {
+    if (anyRunActive()) {
+      // Closing the tab stops the run; the device then goes dry after 10 s.
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
   function setConnectedUI(isConnected) {
     connected = isConnected;
     connBadge.textContent = isConnected ? 'Connected' : 'Disconnected';
     connBadge.classList.toggle('connected', isConnected);
     btnConnect.disabled = isConnected;
     btnDisconnect.disabled = !isConnected;
-    btnApplyCal.disabled = !isConnected;
+    btnApplyRhOffset.disabled = !isConnected;
     if (!isConnected) {
-      stopStream();
-      if (autotuneRunning) {
-        setAutotuneRunningUI(false);
-        autotuneStatusEl.textContent = 'Autotune interrupted by disconnect.';
-      }
+      stopStream(false, 'Stream stopped: disconnected. The device closes the valve (dry) after 10 s without the panel.');
+      if (tune) finishAutotune(null, 'Autotune interrupted by disconnect.', false);
       schedOnDisconnect();
     }
-    setAutotuneRunningUI(autotuneRunning); // re-derive the gated controls below
+    refreshControls();
   }
 
-  // Single place that derives which controls are usable. While autotune is
-  // running, the manual gain/setpoint controls are disabled so the operator
-  // can't send conflicting commands mid-run (per spec); while a schedule is
-  // running, so are the other ways of setting the setpoint, since any of
-  // them would end the run on the device.
+  // Single place that derives which controls are usable. Only one run
+  // (schedule, h(t) or autotune) may drive the device at a time.
   function refreshControls() {
-    const tuning = autotuneRunning;
-    const sched = schedRunning || schedBusy;
+    const tuning = tune !== null;
+    const sched = schedRunning;
+    const streaming = streamTimer !== null;
 
     btnStartAutotune.disabled = !connected || tuning || sched;
     btnStopAutotune.disabled = !tuning;
+    inAutotuneSetpoint.disabled = tuning;
+    inAutotuneHysteresis.disabled = tuning;
+    inAutotuneRelay.disabled = tuning;
 
     inKp.disabled = tuning;
     inKi.disabled = tuning;
@@ -735,50 +842,53 @@
 
     inConstantSetpoint.disabled = tuning || sched;
     btnSetConstant.disabled = tuning || sched || !connected;
-    inExpr.disabled = tuning || sched;
-    btnStartStream.disabled = tuning || sched || !connected || streamTimer !== null;
-    btnStopStream.disabled = streamTimer === null;
-    setpointLock.hidden = !schedRunning;
+    inExpr.disabled = tuning || sched || streaming;
+    btnStartStream.disabled = tuning || sched || streaming || !connected;
+    btnStopStream.disabled = !streaming;
+    setpointLock.hidden = !(sched || tuning);
 
     schedFieldset.disabled = sched;
     btnSchedLoad.disabled = sched || selSchedSaved.value === '';
     btnSchedDelete.disabled = selSchedSaved.value === '';
     btnSchedImport.disabled = sched;
-    btnSchedAddRow.disabled = schedRows.children.length >= schedMaxIntervals;
-    btnSchedStart.disabled = !connected || tuning || sched || schedSupported === false ||
-      schedProblem() !== null;
-    btnSchedStop.disabled = !connected || !schedRunning || schedBusy;
+    btnSchedAddRow.disabled = schedRows.children.length >= SCHED_MAX_INTERVALS;
+    btnSchedStart.disabled = !connected || tuning || sched || schedProblem() !== null;
+    btnSchedStop.disabled = !sched;
     btnSchedResume.disabled = !connected || tuning || sched;
-  }
 
-  function setAutotuneRunningUI(running) {
-    autotuneRunning = running;
-    refreshControls();
-
-    if (running) {
-      autotuneResultCard.style.display = 'none';
-      // The device aborts autotune if it goes 10s without receiving any
-      // message at all (comm-timeout safety, same watchdog as h(t)
-      // streaming). Unlike streaming, autotune has nothing to naturally
-      // send every tick, so keep it alive with periodic pings for the
-      // duration of the run.
-      if (autotunePingTimer === null) {
-        autotunePingTimer = setInterval(() => sendCommand({ cmd: 'ping' }), AUTOTUNE_PING_INTERVAL_MS);
-      }
-    } else if (autotunePingTimer !== null) {
-      clearInterval(autotunePingTimer);
-      autotunePingTimer = null;
-    }
+    if (anyRunActive()) acquireWakeLock();
+    else releaseWakeLock();
   }
 
   function updateStatus(msg) {
+    lastSetpoint = msg.setpoint;
+    lastRh = msg.rh;
+    lastDeviceT = msg.t;
+    lastFault = !!msg.fault;
+    checkPendingHold(msg);
+
     statRH.textContent = msg.rh.toFixed(1) + ' %';
-    statSetpoint.textContent = msg.setpoint.toFixed(1) + ' %';
+    // In autotune the device drives the valve directly and its own setpoint
+    // is unused; show the one autotune oscillates around.
+    const shownSetpoint = msg.mode === 'manual' && tune ? tune.setpoint : msg.setpoint;
+    statSetpoint.textContent = shownSetpoint.toFixed(1) + ' %';
     statOutput.textContent = msg.output.toFixed(0) + ' %';
     statFault.textContent = msg.fault ? 'FAULT' : 'OK';
     statFault.classList.toggle('fault', !!msg.fault);
     statFault.classList.toggle('ok', !msg.fault);
-    lastSetpoint = msg.setpoint;
+
+    let mode = '—';
+    if (msg.mode === 'hold') mode = 'Holding';
+    else if (msg.mode === 'stream') mode = schedRunning ? 'Schedule' : streamTimer !== null ? 'h(t) function' : 'Following panel';
+    else if (msg.mode === 'manual') mode = 'Autotune';
+    statMode.textContent = mode;
+
+    const temp = typeof msg.temp === 'number' ? msg.temp
+      : (typeof msg.temp2 === 'number' ? msg.temp2 : null);
+    statTempWrap.hidden = temp === null;
+    if (temp !== null) statTemp.textContent = temp.toFixed(1) + ' °C';
+    statPresWrap.hidden = typeof msg.pres !== 'number';
+    if (!statPresWrap.hidden) statPres.textContent = msg.pres.toFixed(1) + ' hPa';
   }
 
   function updateConfigUI(msg) {
@@ -786,22 +896,31 @@
     inKi.value = msg.ki;
     inKd.value = msg.kd;
     gainsConfirm.textContent =
-      'Confirmed by device: Kp=' + msg.kp + ', Ki=' + msg.ki + ', Kd=' + msg.kd + '.';
+      'Confirmed by device: Kp=' + msg.kp + ', Ki=' + msg.ki + ', Kd=' + msg.kd +
+      '. Valve cycle ' + (msg.windowMs / 1000) + ' s, min on/off ' + msg.minOnMs + '/' +
+      msg.minOffMs + ' ms.';
 
-    inCalOffset.value = msg.calOffset;
-    inCalSlope.value = msg.calSlope;
-    calConfirm.textContent =
-      'Confirmed by device: offset=' + msg.calOffset + ' mV, slope=' + msg.calSlope +
-      ' mV/%RH. PWM window=' + msg.windowMs + 'ms, min on/off=' + msg.minOnMs + '/' +
-      msg.minOffMs + 'ms.';
+    if (msg.fw !== 'nano') {
+      connDetail.textContent = 'This device is not running the Nano firmware' +
+        (typeof msg.fw === 'string' ? ' ("' + msg.fw + '")' : '') +
+        '. For the Mega build, use humidistat_mega.html instead.';
+    }
 
-    // Firmware from before the schedule feature doesn't report schedMax.
-    schedSupported = typeof msg.schedMax === 'number';
-    if (schedSupported) {
-      schedMaxIntervals = msg.schedMax;
-    } else {
-      schedStatus.textContent = 'The firmware on this device has no schedule support — ' +
-        're-flash it with the current firmware (see the README).';
+    if (typeof msg.rhOffset === 'number') {
+      inRhOffset.value = msg.rhOffset;
+      rhOffsetConfirm.textContent = 'Confirmed by device: ' +
+        (msg.rhOffset >= 0 ? '+' : '') + msg.rhOffset + ' %RH added to the AHT20 reading.';
+    }
+    sensorDetected.textContent = [
+      msg.aht ? 'AHT20 humidity sensor: found.'
+              : 'AHT20 humidity sensor: NOT FOUND. Check its wiring (SDA to A4, SCL to A5, power).',
+      msg.bmp ? 'BMP280: found (temperature and air pressure).' : 'BMP280: not found (optional).',
+      msg.oled ? 'Screen: found.' : 'Screen: not found.',
+    ].join(' ');
+
+    if (!resumeChecked) {
+      resumeChecked = true;
+      if (activeRun && !schedRunning) offerResume();
     }
     refreshControls();
   }
@@ -823,34 +942,27 @@
   }
 
   function pushTelemetry(msg) {
-    dataLog.push({ t: msg.t, setpoint: msg.setpoint, rh: msg.rh, output: msg.output });
-    pushChartPoint(msg.t, msg.setpoint, msg.rh);
+    dataLog.push({
+      t: msg.t, setpoint: msg.setpoint, rh: msg.rh, output: msg.output,
+      temp: msg.temp, temp2: msg.temp2, pres: msg.pres, mode: msg.mode,
+    });
+    pushChartPoint(msg.t, msg.mode === 'manual' && tune ? tune.setpoint : msg.setpoint, msg.rh);
   }
 
-  function pushAutotuneStatus(msg) {
-    autotuneStatusEl.textContent =
-      'Running — cycle ' + msg.cycle + ', RH ' + msg.rh.toFixed(1) + '% (target ' +
-      msg.setpoint.toFixed(1) + '%)';
-    // Reuse the existing chart so the operator can watch the oscillation
-    // develop; not added to the CSV log, which is scoped to normal-mode
-    // telemetry (duty isn't meaningful during relay driving).
-    pushChartPoint(msg.t, msg.setpoint, msg.rh);
-  }
-
-  function showAutotuneResult(msg) {
-    setAutotuneRunningUI(false);
-    if (msg.success) {
-      lastAutotuneResult = msg;
-      autotuneStatusEl.textContent = 'Autotune complete.';
-      autotuneResultText.innerHTML =
-        'Ku = ' + msg.ku.toFixed(3) + ', Pu = ' + msg.pu.toFixed(1) + ' s<br>' +
-        'Kp = ' + msg.kp.toFixed(3) + ', Ki = ' + msg.ki.toFixed(4) +
-        ', Kd = ' + msg.kd.toFixed(3);
-      autotuneResultCard.style.display = 'block';
-    } else {
-      lastAutotuneResult = null;
-      autotuneStatusEl.textContent = 'Autotune failed: ' + msg.reason;
-      autotuneResultCard.style.display = 'none';
+  // Runs driven from this panel react to each reading.
+  function onTelemetryForRuns(msg) {
+    if (streamTimer !== null) {
+      if (msg.mode === 'stream') streamConfirmed = true;
+      streamTick();
+    }
+    if (schedRunning) {
+      if (msg.mode === 'stream') schedConfirmed = true;
+      schedTick();
+      schedRecordActual(msg);
+    }
+    if (tune) {
+      if (msg.mode === 'manual') tune.confirmed = true;
+      autotuneStep(msg);
     }
   }
 
@@ -883,26 +995,20 @@
       return; // ignore malformed/partial lines
     }
     if (needDeviceSync) {
-      // Opening the port restarts most Arduino boards, and the bootloader
-      // swallows anything sent in the first second or two. The first line
-      // the device sends proves the firmware is up, so ask again now.
+      // Opening the port restarts the Nano, and its bootloader swallows
+      // anything sent in the first second or two. The first line the
+      // device sends proves the firmware is up, so ask again now.
       needDeviceSync = false;
-      sendCommand({ cmd: 'getConfig' }).then(() => sendCommand({ cmd: 'schedGet' }));
+      sendCommand({ cmd: 'getConfig' });
     }
     if (msg.type === 'telemetry') {
       updateStatus(msg);
       pushTelemetry(msg);
-      schedOnTelemetry(msg);
-    } else if (msg.type === 'sched') {
-      schedOnStatus(msg);
-    } else if (msg.type === 'schedAck') {
-      schedOnAck(msg);
+      onTelemetryForRuns(msg);
     } else if (msg.type === 'config') {
       updateConfigUI(msg);
-    } else if (msg.type === 'autotune') {
-      pushAutotuneStatus(msg);
-    } else if (msg.type === 'autotuneResult') {
-      showAutotuneResult(msg);
+    } else if (msg.type === 'local') {
+      onLocalEvent(msg);
     }
   }
 
@@ -938,6 +1044,7 @@
       setConnectedUI(true);
       connDetail.textContent = 'Port open at ' + BAUD_RATE + ' baud.';
       needDeviceSync = true;
+      resumeChecked = false;
       readLoop();
       await sendCommand({ cmd: 'getConfig' });
     } catch (err) {
@@ -979,12 +1086,37 @@
     });
   }
 
+  // ---- Changes made with the device's own knob and buttons ----
+  // The device sends {"type":"local","what":"setpoint"|"stop","value":RH,
+  // "stopped":"stream"|"manual"|""}. When it ended a run of ours it ignores
+  // further values from that run, so stop sending them.
+  function onLocalEvent(msg) {
+    const value = typeof msg.value === 'number' ? msg.value : null;
+    const ended = msg.stopped === 'stream' ? (schedRunning ? 'schedule' : 'h(t) function')
+      : msg.stopped === 'manual' ? 'autotune' : null;
+    let text = msg.what === 'stop' ? 'Stopped on the device' : 'Humidity set on the device';
+    if (value !== null) text += ', now holding ' + fmtRh(value);
+    if (ended) text += ' (this ended the ' + ended + ')';
+    deviceNote.textContent = new Date().toLocaleTimeString() + ': ' + text + '.';
+    deviceNote.hidden = false;
+    pendingHold = null;  // the device's own setting wins
+    if (value !== null) inConstantSetpoint.value = value;
+
+    if (msg.stopped === 'stream') {
+      if (schedRunning) schedEndedOnDevice(value);
+      stopStream(false, 'Stopped: the humidity was changed on the device.');
+    }
+    if (msg.stopped === 'manual' && tune) {
+      finishAutotune(null, 'Autotune stopped on the device.', false);
+    }
+  }
+
   // ---- Setpoint: constant mode ----
   btnSetConstant.addEventListener('click', () => {
-    stopStream();
     const value = parseFloat(inConstantSetpoint.value);
-    if (Number.isNaN(value)) return;
-    sendCommand({ cmd: 'setSetpoint', value });
+    if (Number.isNaN(value) || value < 0 || value > 100) return;
+    stopStream(false, 'Stream stopped: a constant setpoint was set.');
+    sendHold(value);
   });
 
   // ---- Setpoint: h(t) stream mode ----
@@ -1010,40 +1142,65 @@
       return;
     }
 
+    pendingHold = null;
     streamCompiled = compiled;
+    streamExprText = inExpr.value;
     streamStartMs = Date.now();
-    streamStatus.textContent = 'Streaming h(t) = ' + inExpr.value;
-
-    const tick = () => {
-      const t = (Date.now() - streamStartMs) / 1000;
-      let value;
-      try {
-        value = streamCompiled.evaluate({ t });
-      } catch (err) {
-        streamStatus.textContent = 'Expression error at t=' + t.toFixed(1) + ': ' + err.message;
-        return;
-      }
-      if (typeof value === 'number' && !Number.isNaN(value)) {
-        sendCommand({ cmd: 'setSetpointStream', value });
-      }
-    };
-
-    tick();
-    streamTimer = setInterval(tick, STREAM_EVAL_INTERVAL_MS);
+    streamConfirmed = false;
+    lastRunSendMs = 0;
+    streamTimer = setInterval(streamTick, SEND_INTERVAL_MS);
+    streamTick();
     refreshControls();
   }
 
-  function stopStream() {
-    if (streamTimer !== null) {
-      clearInterval(streamTimer);
-      streamTimer = null;
-      streamStatus.textContent = 'Stream stopped.';
+  // Sends h(t) for now. Values carry start:true until telemetry shows the
+  // device following them (it ignores a stream its knob has taken over
+  // from until a new one starts).
+  function streamTick() {
+    if (streamTimer === null || !connected) return;
+    const now = Date.now();
+    if (now - lastRunSendMs < MIN_SEND_GAP_MS) return;
+    const t = (now - streamStartMs) / 1000;
+    let value;
+    try {
+      value = streamCompiled.evaluate({ t });
+    } catch (err) {
+      streamStatus.textContent = 'Expression error at t=' + t.toFixed(1) + ': ' + err.message;
+      return;
     }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      streamStatus.textContent = 'h(t) is not a number at t=' + t.toFixed(1) + '; nothing sent.';
+      return;
+    }
+    const target = Math.min(100, Math.max(0, value));
+    const msg = { cmd: 'setSetpointStream', value: round2(target) };
+    if (!streamConfirmed) msg.start = true;
+    lastRunSendMs = now;
+    lastSentTarget = target;
+    sendCommand(msg);
+    streamStatus.textContent = 'Streaming h(t) = ' + streamExprText + ' · t = ' + fmtClock(t) +
+      ' · target ' + fmtRh(target) +
+      (target !== value ? ' (h(t) = ' + value.toFixed(1) + ', limited to 0–100)' : '');
+  }
+
+  // Ends the h(t) stream. With hold, the device is told to keep the
+  // last value; without it (another command follows, or the device already
+  // took over) nothing is sent.
+  function stopStream(hold, text) {
+    if (streamTimer === null) return;
+    clearInterval(streamTimer);
+    streamTimer = null;
+    streamCompiled = null;
+    if (hold && connected && lastSentTarget !== null) {
+      sendHold(lastSentTarget);
+    }
+    streamStatus.textContent = text ||
+      ('Stream stopped — holding ' + (lastSentTarget !== null ? fmtRh(lastSentTarget) : 'the last value') + '.');
     refreshControls();
   }
 
   btnStartStream.addEventListener('click', startStream);
-  btnStopStream.addEventListener('click', stopStream);
+  btnStopStream.addEventListener('click', () => stopStream(true));
 
   // ---- Tuning / calibration apply ----
   btnApplyGains.addEventListener('click', () => {
@@ -1055,37 +1212,170 @@
     sendCommand({ cmd: 'setGains', kp, ki, kd });
   });
 
-  btnApplyCal.addEventListener('click', () => {
-    const offset = parseFloat(inCalOffset.value);
-    const slope = parseFloat(inCalSlope.value);
-    if ([offset, slope].some(Number.isNaN)) return;
-    calConfirm.textContent = 'Applying…';
-    sendCommand({ cmd: 'setCalibration', offset, slope });
+  btnApplyRhOffset.addEventListener('click', () => {
+    const value = parseFloat(inRhOffset.value);
+    if (Number.isNaN(value) || value < -20 || value > 20) {
+      rhOffsetConfirm.textContent = 'Enter an offset between −20 and +20 %RH.';
+      return;
+    }
+    rhOffsetConfirm.textContent = 'Applying…';
+    sendCommand({ cmd: 'setRhOffset', value: round2(value) });
   });
 
-  // ---- Autotune ----
-  btnStartAutotune.addEventListener('click', () => {
-    stopStream(); // don't run h(t) streaming and autotune at the same time
+  // ---- Autotune (runs here; the device just switches the valve) ----
+  // Relay feedback: drive the valve fully wet below setpoint - hysteresis
+  // and dry above setpoint + hysteresis, measure the resulting oscillation,
+  // and derive gains from its amplitude and period. The relay swings around
+  // the 50 % midpoint by +/- the relay half-amplitude d, so
+  // Ku = 4d / (pi * a). Each telemetry reading (every 1.5 s) is one step.
+  function startAutotune() {
     const setpoint = parseFloat(inAutotuneSetpoint.value);
     const hysteresis = parseFloat(inAutotuneHysteresis.value);
-    const relayOutput = parseFloat(inAutotuneRelay.value);
-    if ([setpoint, hysteresis, relayOutput].some(Number.isNaN)) return;
-
-    setAutotuneRunningUI(true);
+    const relay = parseFloat(inAutotuneRelay.value);
+    if (!(setpoint >= 0 && setpoint <= 100) || !(hysteresis > 0) || Number.isNaN(relay)) {
+      autotuneStatusEl.textContent = 'Enter a setpoint between 0 and 100, a hysteresis above 0, and a relay amplitude.';
+      return;
+    }
+    if (lastRh === null) {
+      autotuneStatusEl.textContent = 'Waiting for the first reading from the device; try again in a moment.';
+      return;
+    }
+    stopStream(false);
+    pendingHold = null;
+    tune = {
+      setpoint,
+      hysteresis,
+      relay: Math.min(TUNE_MAX_RELAY, Math.max(TUNE_MIN_RELAY, relay)),
+      holdAfter: lastSetpoint,
+      started: false,
+      wet: false,
+      cycleMin: 0,
+      cycleMax: 0,
+      lastBoundaryT: null,
+      completed: 0,  // full cycles seen, including the discarded first one
+      amps: [],
+      periodsMs: [],
+      output: 50,
+      confirmed: false,
+      timer: null,
+    };
+    autotuneResultCard.style.display = 'none';
     autotuneStatusEl.textContent = 'Starting autotune…';
-    sendCommand({ cmd: 'startAutotune', value: setpoint, hysteresis, relayOutput });
-  });
+    tune.timer = setInterval(() => sendTuneOutput(false), SEND_INTERVAL_MS);
+    refreshControls();
+    autotuneStep({ rh: lastRh, t: lastDeviceT, fault: lastFault });
+  }
 
-  btnStopAutotune.addEventListener('click', () => {
-    sendCommand({ cmd: 'abortAutotune' });
-  });
+  function autotuneStep(msg) {
+    if (msg.fault) {
+      finishAutotune(null, 'Autotune stopped: the device reported a fault (check the sensor).', true);
+      return;
+    }
+    const rh = msg.rh;
+    if (!tune.started) {
+      // Drive toward the setpoint first.
+      tune.started = true;
+      tune.wet = rh < tune.setpoint;
+      tune.cycleMin = rh;
+      tune.cycleMax = rh;
+    } else {
+      tune.cycleMin = Math.min(tune.cycleMin, rh);
+      tune.cycleMax = Math.max(tune.cycleMax, rh);
+      const wasWet = tune.wet;
+      if (rh < tune.setpoint - tune.hysteresis) tune.wet = true;
+      else if (rh > tune.setpoint + tune.hysteresis) tune.wet = false;
+      if (!wasWet && tune.wet) {
+        // dry -> wet: one full cycle closes (its trough and peak both fall
+        // inside the window because of the process lag).
+        if (tune.lastBoundaryT !== null) {
+          recordTuneCycle(msg.t - tune.lastBoundaryT, (tune.cycleMax - tune.cycleMin) / 2);
+          if (!tune) return; // finished
+        }
+        tune.lastBoundaryT = msg.t;
+        tune.cycleMin = rh;
+        tune.cycleMax = rh;
+      }
+    }
+    tune.output = tune.wet ? 50 + tune.relay : 50 - tune.relay;
+    sendTuneOutput(true);
+    autotuneStatusEl.textContent = 'Running — cycle ' + (tune.completed + 1) + ' of at most ' +
+      TUNE_MAX_CYCLES + ' · valve ' + (tune.wet ? 'wet' : 'dry') + ' · RH ' + rh.toFixed(1) +
+      ' % (target ' + tune.setpoint.toFixed(1) + ' ± ' + tune.hysteresis + ')';
+  }
+
+  function sendTuneOutput(force) {
+    if (!tune || !connected) return;
+    const now = Date.now();
+    if (!force && now - lastRunSendMs < MIN_SEND_GAP_MS) return;
+    const msg = { cmd: 'setOutput', value: tune.output, relay: true, cyc: Math.min(255, tune.completed + 1) };
+    if (!tune.confirmed) msg.start = true;
+    lastRunSendMs = now;
+    sendCommand(msg);
+  }
+
+  function recordTuneCycle(periodMs, amplitude) {
+    tune.completed++;
+    if (tune.completed > 1) {
+      // The first cycle is the transient as the relay starts; skip it.
+      tune.amps.push(amplitude);
+      tune.periodsMs.push(periodMs);
+      if (tune.amps.length >= TUNE_CYCLES_TO_AVERAGE) {
+        const amps = tune.amps.slice(-TUNE_CYCLES_TO_AVERAGE);
+        const periods = tune.periodsMs.slice(-TUNE_CYCLES_TO_AVERAGE);
+        const meanAmp = amps.reduce((a, b) => a + b, 0) / amps.length;
+        const spread = meanAmp > 0 ? (Math.max(...amps) - Math.min(...amps)) / meanAmp : Infinity;
+        if (spread <= TUNE_TOLERANCE) {
+          const pu = periods.reduce((a, b) => a + b, 0) / periods.length / 1000;
+          const ku = (4 * tune.relay) / (Math.PI * meanAmp);
+          const kp = ku / 3.2;          // Tyreus-Luyben
+          const ki = kp / (2.2 * pu);
+          const kd = kp * (pu / 6.3);
+          finishAutotune({ ku, pu, kp, ki, kd }, 'Autotune complete.', true);
+          return;
+        }
+      }
+    }
+    if (tune.completed >= TUNE_MAX_CYCLES) {
+      finishAutotune(null, 'Autotune failed: no steady oscillation after ' + TUNE_MAX_CYCLES +
+        ' cycles. Try a larger hysteresis.', true);
+    }
+  }
+
+  // Ends autotune. With hold, the device goes back to holding the
+  // setpoint it had before autotune started.
+  function finishAutotune(result, text, hold) {
+    if (!tune) return;
+    clearInterval(tune.timer);
+    const holdAfter = tune.holdAfter !== null ? tune.holdAfter : tune.setpoint;
+    tune = null;
+    if (hold && connected) {
+      sendHold(holdAfter);
+      text += ' The device is holding ' + fmtRh(holdAfter) + ' again.';
+    }
+    autotuneStatusEl.textContent = text;
+    if (result) {
+      lastAutotuneResult = result;
+      autotuneResultText.innerHTML =
+        'Ku = ' + result.ku.toFixed(3) + ', Pu = ' + result.pu.toFixed(1) + ' s<br>' +
+        'Kp = ' + result.kp.toFixed(3) + ', Ki = ' + result.ki.toFixed(4) +
+        ', Kd = ' + result.kd.toFixed(3);
+      autotuneResultCard.style.display = 'block';
+    } else {
+      lastAutotuneResult = null;
+      autotuneResultCard.style.display = 'none';
+    }
+    refreshControls();
+  }
+
+  btnStartAutotune.addEventListener('click', startAutotune);
+  btnStopAutotune.addEventListener('click', () => finishAutotune(null, 'Autotune stopped.', true));
 
   btnApplyAutotuneGains.addEventListener('click', () => {
     if (!lastAutotuneResult) return;
-    inKp.value = lastAutotuneResult.kp;
-    inKi.value = lastAutotuneResult.ki;
-    inKd.value = lastAutotuneResult.kd;
-    btnApplyGains.click(); // reuse the existing setGains flow, not auto-sent
+    inKp.value = Number(lastAutotuneResult.kp.toPrecision(5));
+    inKi.value = Number(lastAutotuneResult.ki.toPrecision(5));
+    inKd.value = Number(lastAutotuneResult.kd.toPrecision(5));
+    btnApplyGains.click(); // reuse the existing setGains flow
   });
 
   // ---- Schedule: formatting helpers ----
@@ -1203,8 +1493,8 @@
       return 'Fix the highlighted rows: each needs a duration of at least 1 s ' +
         '(at most 1000 h) and a humidity between 0 and 100 %RH.';
     }
-    if (rows.length > schedMaxIntervals) {
-      return 'Too many intervals — this device stores at most ' + schedMaxIntervals + '.';
+    if (rows.length > SCHED_MAX_INTERVALS) {
+      return 'Too many intervals — at most ' + SCHED_MAX_INTERVALS + '.';
     }
     const end = readEnd();
     if (end.mode === 'repeat' &&
@@ -1251,11 +1541,11 @@
     }
     schedTotal.textContent = text;
 
-    if (!schedRunning && !schedBusy) {
+    if (!schedRunning) {
       saveStored(SCHED_DRAFT_KEY, editorSchedule());
       const problem = schedProblem();
       if (problem) schedStatus.textContent = problem;
-      else if (schedSupported !== false) schedStatus.textContent = 'No schedule running.';
+      else if (schedResume.hidden) schedStatus.textContent = 'No schedule running.';
     }
     refreshControls();
     renderPreview();
@@ -1320,7 +1610,7 @@
     schedChart.data.datasets[0].data = profilePoints(segments, fromRh);
     schedChart.data.datasets[1].data = following ? schedActual : [];
     if (following && schedPos) {
-      const x = Math.min(total, Math.max(0, schedPos.el - schedPos.pass * total));
+      const x = Math.min(total, Math.max(0, schedPos.within));
       schedChart.data.datasets[2].data = [{ x, y: 0 }, { x, y: 100 }];
     } else {
       schedChart.data.datasets[2].data = [];
@@ -1419,92 +1709,122 @@
 
   selSchedSaved.addEventListener('change', refreshControls);
 
-  // ---- Schedule: running it on the device ----
+  // ---- Schedule: running it from this panel ----
   function saveActiveRun() { saveStored(SCHED_RUN_KEY, activeRun); }
 
-  // Sends one schedule command and resolves with the device's schedAck for
-  // it. The upload is paced this way (one line, wait, next line) because the
-  // board's serial receive buffer is only 64 bytes; a line that gets no ack
-  // is simply sent again, which the firmware treats as harmless.
-  function ackCommand(obj, name, index) {
-    return new Promise((resolve, reject) => {
-      let attempts = 0;
-      const attempt = () => {
-        if (!connected) {
-          pendingAck = null;
-          reject(new Error('the device was disconnected'));
-        } else if (attempts >= SCHED_ACK_ATTEMPTS) {
-          pendingAck = null;
-          reject(new Error('no reply from the device — has the current firmware been flashed?'));
-        } else {
-          attempts++;
-          sendCommand(obj);
-          pendingAck.timer = setTimeout(attempt, SCHED_ACK_TIMEOUT_MS);
-        }
-      };
-      pendingAck = { name, index, resolve, reject, timer: null };
-      attempt();
-    });
+  // Where `run` stands `el` seconds after it started: the target RH, the
+  // interval (0-based), seconds left in it, the pass and the time into the
+  // pass; or {done, value} once the last pass is over.
+  function schedAt(run, el) {
+    const segs = run.segments;
+    const total = totalSeconds(segs);
+    const passes = devicePasses(run.end);
+    const lastRh = segs[segs.length - 1].rh;
+    if (passes !== 0 && el >= total * passes) {
+      return { done: true, value: run.end.mode === 'goto' ? run.end.rh : lastRh };
+    }
+    const pass = Math.floor(el / total);
+    const within = el - pass * total;
+    let start = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (within < start + seg.durationS || i === segs.length - 1) {
+        const prev = i > 0 ? segs[i - 1].rh : (pass > 0 ? lastRh : run.fromRh);
+        const frac = Math.min(1, Math.max(0, (within - start) / seg.durationS));
+        const value = seg.ramp && prev !== null ? prev + (seg.rh - prev) * frac : seg.rh;
+        return { done: false, value, seg: i, rem: Math.max(0, start + seg.durationS - within), pass, within };
+      }
+      start += seg.durationS;
+    }
   }
 
-  function schedOnAck(msg) {
-    if (!pendingAck || msg.cmd !== pendingAck.name) return;
-    if (pendingAck.index !== undefined && msg.i !== pendingAck.index) return;
-    const pending = pendingAck;
-    pendingAck = null;
-    clearTimeout(pending.timer);
-    if (msg.ok) pending.resolve(msg);
-    else pending.reject(new Error(msg.reason || 'refused by the device'));
-  }
-
-  // Uploads run.segments and starts the run. With resuming set, the run is
-  // started part-way through, at the point it would have reached by now had
-  // the board not restarted.
-  async function beginRun(run, resuming) {
-    schedBusy = true;
+  // Starts sending `run`. A resumed run keeps its original start time, so
+  // it picks up where it should be by now.
+  function startRun(run, resuming) {
+    stopStream(false);
+    pendingHold = null;
+    activeRun = {
+      segments: run.segments,
+      end: run.end,
+      fromRh: run.fromRh,
+      startedAt: resuming ? run.startedAt : Date.now(),
+    };
+    saveActiveRun();
+    schedRunning = true;
+    schedConfirmed = false;
     schedResume.hidden = true;
-    if (!resuming) activeRun = null;
-    schedStatus.textContent = 'Uploading the schedule…';
+    schedActual.length = 0;
+    schedActualPass = null;
+    if (resuming) applySchedule(activeRun); // the table may have been edited since
+    lastRunSendMs = 0;
+    schedTimer = setInterval(schedTick, SEND_INTERVAL_MS);
+    schedTick();
     refreshControls();
-    try {
-      const n = run.segments.length;
-      await ackCommand({ cmd: 'schedClear' }, 'clear');
-      for (let i = 0; i < n; i++) {
-        schedStatus.textContent = 'Uploading interval ' + (i + 1) + ' of ' + n + '…';
-        const seg = run.segments[i];
-        await ackCommand({ cmd: 'schedAdd', i, dur: seg.durationS, rh: seg.rh, ramp: seg.ramp }, 'add', i);
-      }
+  }
 
-      const start = { cmd: 'schedStart', n, passes: devicePasses(run.end), from: run.fromRh };
-      if (run.end.mode === 'goto') start.endRh = run.end.rh;
-      let offsetS = 0;
-      if (resuming) {
-        offsetS = Math.max(0, Math.floor((Date.now() - run.startedAt) / 1000));
-        start.at = offsetS;
-      }
-      lastSchedState = null;
-      await ackCommand(start, 'start');
+  function schedTick() {
+    if (!schedRunning || !connected) return;
+    const now = Date.now();
+    if (now - lastRunSendMs < MIN_SEND_GAP_MS) return;
+    const el = (now - activeRun.startedAt) / 1000;
+    const p = schedAt(activeRun, el);
+    if (p.done) {
+      const final = p.value;
+      endRun('Schedule finished ' + new Date().toLocaleTimeString() + ' — now holding ' + fmtRh(final) + '.');
+      sendHold(final);
+      return;
+    }
+    const n = activeRun.segments.length;
+    // Kept short: the device's line buffer holds 111 characters.
+    const msg = {
+      cmd: 'setSetpointStream', value: round2(p.value), src: 'sched',
+      seg: p.seg, n, rem: Math.ceil(p.rem),
+    };
+    if (!schedConfirmed) msg.start = true;
+    lastRunSendMs = now;
+    lastSentTarget = p.value;
+    sendCommand(msg);
 
-      // A resume that lands past the end of the run finishes on the spot;
-      // the device's "done" status can be handled before this line runs.
-      if (lastSchedState !== 'done') {
-        activeRun = {
-          segments: run.segments,
-          end: run.end,
-          fromRh: run.fromRh,
-          startedAt: resuming ? run.startedAt : Date.now(),
-        };
-        saveActiveRun();
-        schedActual.length = 0;
-        schedActualPass = null;
-        if (lastSchedState !== 'run') schedStatus.textContent = 'Schedule started.';
-      }
-    } catch (err) {
-      schedStatus.textContent = 'Could not start the schedule: ' + err.message;
-    } finally {
-      schedBusy = false;
-      refreshControls();
-      renderPreview();
+    schedPos = { pass: p.pass, within: p.within };
+
+    const total = totalSeconds(activeRun.segments);
+    const passes = devicePasses(activeRun.end);
+    let text = 'Running — interval ' + (p.seg + 1) + ' of ' + n + ' · ' + fmtClock(p.rem) +
+      ' left in this interval · target ' + fmtRh(p.value);
+    if (passes === 0) text += ' · ' + fmtClock(total - p.within) + ' left in this pass';
+    else text += ' · ' + fmtClock(total * passes - el) + ' left overall';
+    if (passes !== 1) text += ' · pass ' + (p.pass + 1) + (passes === 0 ? '' : ' of ' + passes);
+    schedStatus.textContent = text;
+    Array.from(schedRows.children).forEach((tr, i) => tr.classList.toggle('active', i === p.seg));
+    renderPreview();
+  }
+
+  // Stops sending and forgets the run (it ended, or was stopped on purpose).
+  function endRun(text) {
+    clearInterval(schedTimer);
+    schedTimer = null;
+    schedRunning = false;
+    schedPos = null;
+    activeRun = null;
+    saveActiveRun();
+    schedStatus.textContent = text;
+    Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
+    refreshControls();
+    renderPreview();
+  }
+
+  function schedRecordActual(msg) {
+    if (!schedRunning || !schedPos) return;
+    if (schedPos.pass !== schedActualPass) {
+      schedActual.length = 0;
+      schedActualPass = schedPos.pass;
+    }
+    schedActual.push({ x: schedPos.within, y: msg.rh });
+    if (schedActual.length > SCHED_ACTUAL_MAX_POINTS) {
+      // Long runs: thin the trace to every other point rather than grow forever.
+      const thinned = schedActual.filter((_, i) => i % 2 === 0);
+      schedActual.length = 0;
+      schedActual.push(...thinned);
     }
   }
 
@@ -1514,37 +1834,22 @@
       schedStatus.textContent = problem;
       return;
     }
-    stopStream(); // h(t) streaming would immediately override the schedule
     const schedule = editorSchedule();
-    beginRun({
+    startRun({
       segments: schedule.segments,
       end: schedule.end,
       fromRh: lastSetpoint !== null ? lastSetpoint : schedule.segments[0].rh,
     }, false);
   });
 
-  btnSchedStop.addEventListener('click', async () => {
-    const run = activeRun;
-    schedBusy = true;
-    activeRun = null; // so the device's "idle" status isn't read as an interrupted run
-    refreshControls();
-    try {
-      await ackCommand({ cmd: 'schedStop' }, 'stop');
-      saveActiveRun();
-      schedStatus.textContent = 'Schedule stopped — holding ' +
-        (lastSetpoint !== null ? fmtRh(lastSetpoint) : 'the current setpoint') + '.';
-    } catch (err) {
-      activeRun = run;
-      schedStatus.textContent = 'Could not stop the schedule: ' + err.message;
-    } finally {
-      schedBusy = false;
-      refreshControls();
-      renderPreview();
-    }
+  btnSchedStop.addEventListener('click', () => {
+    const hold = lastSentTarget;
+    endRun('Schedule stopped — holding ' + (hold !== null ? fmtRh(hold) : 'the current setpoint') + '.');
+    if (hold !== null) sendHold(hold);
   });
 
   btnSchedResume.addEventListener('click', () => {
-    if (activeRun) beginRun(activeRun, true);
+    if (activeRun) startRun(activeRun, true);
   });
 
   btnSchedDiscard.addEventListener('click', () => {
@@ -1554,9 +1859,8 @@
     onEditorChanged();
   });
 
-  // The device says no schedule is running, but this browser started one
-  // that (going by the clock) shouldn't have finished yet: the board was
-  // restarted or lost power mid-run. Offer to pick it back up.
+  // A run this browser started was cut off (tab closed, computer slept,
+  // cable out). Offer to pick it back up where it should be by now.
   function offerResume() {
     const total = totalSeconds(activeRun.segments);
     const passes = devicePasses(activeRun.end);
@@ -1564,109 +1868,36 @@
     if (passes !== 0 && elapsed >= total * passes) {
       activeRun = null;
       saveActiveRun();
-      schedStatus.textContent = 'The schedule finished while this panel was away.';
+      schedStatus.textContent = 'A schedule started from here would have finished by now, so it was not resumed.';
       return;
     }
     schedResumeText.textContent =
       'The schedule started ' + new Date(activeRun.startedAt).toLocaleString() +
-      ' is no longer running on the device. The board restarts whenever the USB serial ' +
-      'port is opened, and a restart or power loss ends a run. Resume picks it up where ' +
-      'it should be by now (about ' + fmtClock(elapsed) + ' in); Discard forgets it.';
+      ' was cut off when the panel lost contact with the device, which then closed the valve (dry). ' +
+      'Resume picks it up where it should be by now (about ' + fmtClock(elapsed) + ' in); ' +
+      'Discard forgets it.';
     schedResume.hidden = false;
     schedStatus.textContent = 'Schedule interrupted.';
   }
 
-  function schedOnStatus(msg) {
-    const wasRunning = schedRunning;
-    lastSchedState = msg.state;
-
-    if (msg.state === 'run') {
-      schedRunning = true;
-      schedResume.hidden = true;
-      // A run with a different number of intervals isn't the one this browser
-      // started (another computer did); don't draw progress against the wrong rows.
-      if (!schedBusy && activeRun && activeRun.segments.length !== msg.n) {
-        activeRun = null;
-        saveActiveRun();
-      }
-      if (!wasRunning && !schedBusy && activeRun) {
-        // The table may have been edited since (or the page reloaded); show
-        // the intervals that are actually running.
-        applySchedule(activeRun);
-      }
-      schedPos = { el: msg.el, pass: msg.pass };
-      if (msg.pass !== schedActualPass) {
-        schedActual.length = 0;
-        schedActualPass = msg.pass;
-      }
-
-      let text = 'Running — interval ' + (msg.seg + 1) + ' of ' + msg.n +
-        ' · ' + fmtClock(msg.rem) + ' left in this interval';
-      if (activeRun) {
-        const total = totalSeconds(activeRun.segments);
-        if (msg.passes === 0) {
-          text += ' · ' + fmtClock(total - (msg.el - msg.pass * total)) + ' left in this pass';
-        } else {
-          text += ' · ' + fmtClock(total * msg.passes - msg.el) + ' left overall';
-        }
-      }
-      if (msg.passes !== 1) {
-        text += ' · pass ' + (msg.pass + 1) + (msg.passes === 0 ? '' : ' of ' + msg.passes);
-      }
-      if (!activeRun && !schedBusy) text += ' (started from another browser, so no preview)';
-      schedStatus.textContent = text;
-      Array.from(schedRows.children).forEach((tr, i) => {
-        tr.classList.toggle('active', activeRun !== null && i === msg.seg);
-      });
-    } else {
-      schedRunning = false;
-      schedPos = null;
-      Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
-      if (msg.state === 'done') {
-        if (wasRunning || activeRun) {
-          let holding = 'the end humidity';
-          if (activeRun) {
-            const end = activeRun.end;
-            holding = fmtRh(end.mode === 'goto' ? end.rh : activeRun.segments[activeRun.segments.length - 1].rh);
-          }
-          schedStatus.textContent = 'Schedule finished ' + new Date().toLocaleTimeString() +
-            ' — now holding ' + holding + '.';
-        }
-        activeRun = null;
-        saveActiveRun();
-      } else if (!schedBusy) {
-        if (activeRun) offerResume();
-        else if (wasRunning) schedStatus.textContent = 'Schedule stopped.';
-      }
-    }
-    refreshControls();
-    renderPreview();
-  }
-
-  function schedOnTelemetry(msg) {
-    if (!schedRunning || !activeRun || !schedPos) return;
-    const total = totalSeconds(activeRun.segments);
-    schedActual.push({ x: schedPos.el - schedPos.pass * total, y: msg.rh });
-    if (schedActual.length > SCHED_ACTUAL_MAX_POINTS) {
-      // Long runs: thin the trace to every other point rather than grow forever.
-      const thinned = schedActual.filter((_, i) => i % 2 === 0);
-      schedActual.length = 0;
-      schedActual.push(...thinned);
-    }
-    renderPreview();
+  // The device's knob or menu ended the run; it is holding `holdingRh`.
+  function schedEndedOnDevice(holdingRh) {
+    endRun('Schedule stopped on the device' +
+      (typeof holdingRh === 'number' ? ', holding ' + fmtRh(holdingRh) : '') + '.');
   }
 
   function schedOnDisconnect() {
     if (schedRunning) {
-      schedStatus.textContent = 'Disconnected — the schedule carries on running on the device while it stays powered.';
-    } else if (schedSupported === false) {
-      schedStatus.textContent = 'No schedule running.'; // the next device may well support it
+      // Keep activeRun saved so it can be resumed after reconnecting.
+      clearInterval(schedTimer);
+      schedTimer = null;
+      schedRunning = false;
+      schedPos = null;
+      schedStatus.textContent = 'Disconnected mid-schedule. The device closes the valve (dry) after ' +
+        '10 s without the panel. Reconnect and press Resume to carry on.';
+      Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
     }
-    schedRunning = false;
-    schedPos = null;
-    schedSupported = null;
     schedResume.hidden = true;
-    Array.from(schedRows.children).forEach((tr) => tr.classList.remove('active'));
     renderPreview();
   }
 
@@ -1680,8 +1911,8 @@
       // reports its state after connecting.
       activeRun = storedRun;
       applySchedule(storedRun);
-      schedStatus.textContent = 'A schedule was started from here on ' +
-        new Date(storedRun.startedAt).toLocaleString() + '. Connect to see how it is doing.';
+      schedStatus.textContent = 'A schedule started from here on ' +
+        new Date(storedRun.startedAt).toLocaleString() + ' was cut off. Connect to resume or discard it.';
     } else if (isScheduleShaped(draft)) {
       applySchedule(draft);
     } else {
@@ -1698,9 +1929,14 @@
 
   // ---- CSV export ----
   btnExport.addEventListener('click', () => {
-    const rows = ['timestamp_ms,setpoint_rh,actual_rh,output_duty_pct'];
+    // New columns go after the original four so existing analysis scripts
+    // keep working. Empty where the device has no such sensor.
+    const rows = ['timestamp_ms,setpoint_rh,actual_rh,output_duty_pct,' +
+      'temp_aht20_c,temp_bmp280_c,pressure_hpa,mode'];
+    const opt = (v) => (v === undefined || v === null ? '' : v);
     for (const d of dataLog) {
-      rows.push([d.t, d.setpoint, d.rh, d.output].join(','));
+      rows.push([d.t, d.setpoint, d.rh, d.output,
+        opt(d.temp), opt(d.temp2), opt(d.pres), opt(d.mode)].join(','));
     }
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
