@@ -266,6 +266,24 @@
     color: #ecd9a0;
   }
   .sched-banner .row { margin: 8px 0 0 0; }
+
+  /* ---- Movable / resizable panels ---- */
+  main.grid { position: relative; }
+  .panel { position: relative; min-width: 0; }
+  .panel > h2.drag-handle { cursor: grab; user-select: none; display: flex; align-items: center; gap: 8px; touch-action: none; }
+  .panel > h2.drag-handle::before { content: "\2807\2807"; letter-spacing: -3px; color: var(--muted); opacity: 0.6; font-size: 14px; line-height: 1; }
+  .panel > h2.drag-handle:hover::before, .panel > h2.drag-handle:focus-visible::before { color: var(--accent); }
+  .panel > h2.drag-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .panel.dragging { opacity: 0.55; outline: 2px dashed var(--accent); outline-offset: 2px; }
+  body.layout-busy, body.layout-busy * { cursor: grabbing !important; user-select: none !important; }
+  body.layout-resizing, body.layout-resizing * { cursor: ew-resize !important; user-select: none !important; }
+  .resize-grip { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: ew-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 0 55%, var(--panel-border) 55% 62%, transparent 62% 72%, var(--panel-border) 72% 79%, transparent 79%); border-radius: 0 0 9px 0; }
+  .resize-grip:hover { background: linear-gradient(135deg, transparent 0 55%, var(--accent) 55% 62%, transparent 62% 72%, var(--accent) 72% 79%, transparent 79%); }
+  .panel.resizing { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .layout-reset { background: transparent; border: 1px solid var(--panel-border); color: var(--muted); font-size: 12px; padding: 5px 10px; }
+  .conn-divider { border: 0; border-top: 1px solid var(--panel-border); margin: 14px 0 4px; }
+  .header-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -275,18 +293,43 @@
     <h1>Humidistat Control Panel</h1>
     <div class="sub">Time-proportioning RH control — USB Serial / Web Serial API</div>
   </div>
-  <div class="conn-badge" id="connBadge">Disconnected</div>
+  <div class="header-right">
+    <button type="button" class="layout-reset" id="btnResetLayout" title="Put the panels back in their original order and size">Reset layout</button>
+    <div class="conn-badge" id="connBadge">Disconnected</div>
+  </div>
 </header>
 
 <main class="grid">
 
-  <section class="panel" id="panel-connection">
-    <h2>Connection</h2>
+  <section class="panel" id="panel-setpoint">
+    <h2>Connection &amp; setpoint</h2>
     <div class="row">
       <button class="primary" id="btnConnect">Connect</button>
       <button class="danger" id="btnDisconnect" disabled>Disconnect</button>
     </div>
     <div class="confirm-note" id="connDetail">No port selected.</div>
+    <hr class="conn-divider">
+
+    <div class="confirm-note" id="setpointLock" hidden style="margin:0 0 10px 0;">A schedule is running — stop it to set the humidity by hand.</div>
+
+    <h3>Constant</h3>
+    <div class="row">
+      <input type="number" id="inConstantSetpoint" step="0.1" value="50">
+      <button class="primary" id="btnSetConstant" disabled>Set</button>
+    </div>
+
+    <h3>Function h(t)</h3>
+    <input type="text" id="inExpr" value="50 + 20*sin(t/30)">
+    <div class="preset-row">
+      <button data-preset="ramp" id="btnPresetRamp">Linear ramp</button>
+      <button data-preset="sine" id="btnPresetSine">Sine wave</button>
+      <button data-preset="step" id="btnPresetStep">Step / floor</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnStartStream" disabled>Start</button>
+      <button class="danger" id="btnStopStream" disabled>Stop</button>
+    </div>
+    <div class="stream-status" id="streamStatus">Stream inactive.</div>
   </section>
 
   <section class="panel" id="panel-status">
@@ -354,30 +397,6 @@
     <div class="confirm-note" id="calConfirm">Not yet confirmed by device. Enter the values from this sensor's individual calibration slip — a slope of 0 makes the device fall back to the generic datasheet curve.</div>
   </section>
 
-  <section class="panel" id="panel-setpoint">
-    <h2>Setpoint</h2>
-
-    <div class="confirm-note" id="setpointLock" hidden style="margin:0 0 10px 0;">A schedule is running — stop it to set the humidity by hand.</div>
-
-    <h3>Constant</h3>
-    <div class="row">
-      <input type="number" id="inConstantSetpoint" step="0.1" value="50">
-      <button class="primary" id="btnSetConstant" disabled>Set</button>
-    </div>
-
-    <h3>Function h(t)</h3>
-    <input type="text" id="inExpr" value="50 + 20*sin(t/30)">
-    <div class="preset-row">
-      <button data-preset="ramp" id="btnPresetRamp">Linear ramp</button>
-      <button data-preset="sine" id="btnPresetSine">Sine wave</button>
-      <button data-preset="step" id="btnPresetStep">Step / floor</button>
-    </div>
-    <div class="row">
-      <button class="primary" id="btnStartStream" disabled>Start</button>
-      <button class="danger" id="btnStopStream" disabled>Stop</button>
-    </div>
-    <div class="stream-status" id="streamStatus">Stream inactive.</div>
-  </section>
 
   <section class="panel wide" id="panel-schedule">
     <h2>Schedule — timed humidity intervals</h2>
@@ -1718,6 +1737,190 @@
   btnDisconnect.addEventListener('click', disconnectSerial);
 
   setConnectedUI(false);
+})();
+</script>
+
+<script>
+/* Movable, resizable panels. Drag a panel by its title to move it; drag the
+   corner grip sideways to make it narrower or wider. The layout is saved in
+   this browser; "Reset layout" in the header restores the default. */
+(function () {
+  'use strict';
+  var KEY = 'humidistat-mega-panel-layout-v1';
+  var grid = document.querySelector('main.grid');
+  if (!grid) return;
+  var panels = Array.prototype.slice.call(grid.querySelectorAll(':scope > section.panel[id]'));
+  var defaultOrder = panels.map(function (p) { return p.id; });
+  var defaultWide = {};
+  panels.forEach(function (p) { defaultWide[p.id] = p.classList.contains('wide'); });
+
+  function columns() {
+    var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean);
+    var gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+    var w = parseFloat(cols[0]) || grid.clientWidth;
+    return { n: Math.max(1, cols.length), w: w, gap: gap };
+  }
+
+  // span: 'full' or a number of columns
+  var spans = {};
+  function applySpan(p) {
+    var s = spans[p.id];
+    p.classList.remove('wide');
+    if (s === 'full' || (s === undefined && defaultWide[p.id])) {
+      p.style.gridColumn = '1 / -1';
+    } else if (typeof s === 'number' && s > 1) {
+      p.style.gridColumn = 'span ' + Math.min(s, columns().n);
+    } else {
+      p.style.gridColumn = '';
+    }
+  }
+
+  function save() {
+    var order = Array.prototype.map.call(grid.querySelectorAll(':scope > section.panel[id]'), function (p) { return p.id; });
+    try { localStorage.setItem(KEY, JSON.stringify({ order: order, spans: spans })); } catch (e) {}
+  }
+
+  function load() {
+    var data = null;
+    try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (!data) return;
+    if (data.spans && typeof data.spans === 'object') {
+      Object.keys(data.spans).forEach(function (id) {
+        var v = data.spans[id];
+        if (v === 'full' || (typeof v === 'number' && v >= 1 && v <= 12)) spans[id] = v;
+      });
+    }
+    if (Array.isArray(data.order)) {
+      data.order.forEach(function (id) {
+        var p = document.getElementById(id);
+        if (p && p.parentNode === grid) grid.appendChild(p);
+      });
+      // panels missing from the saved order (e.g. new ones) keep their default slot at the end
+      defaultOrder.forEach(function (id) {
+        if (data.order.indexOf(id) === -1) grid.appendChild(document.getElementById(id));
+      });
+    }
+  }
+
+  function reset() {
+    spans = {};
+    defaultOrder.forEach(function (id) { grid.appendChild(document.getElementById(id)); });
+    panels.forEach(applySpan);
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  }
+
+  // ---- dragging to reorder ----
+  var drag = null;
+  function onDragMove(ev) {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.abs(ev.clientX - drag.x0) + Math.abs(ev.clientY - drag.y0) < 6) return;
+      drag.started = true;
+      drag.panel.classList.add('dragging');
+      document.body.classList.add('layout-busy');
+    }
+    drag.panel.style.pointerEvents = 'none';
+    var el = document.elementFromPoint(ev.clientX, ev.clientY);
+    drag.panel.style.pointerEvents = '';
+    var target = el && el.closest ? el.closest('main.grid > section.panel') : null;
+    if (!target || target === drag.panel) return;
+    var r = target.getBoundingClientRect();
+    // same row: left/right half decides; otherwise top/bottom half
+    var sameRow = Math.abs(r.top - drag.panel.getBoundingClientRect().top) < 4;
+    var after = sameRow ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2;
+    var ref = after ? target.nextElementSibling : target;
+    if (ref !== drag.panel && ref !== drag.panel.nextElementSibling) grid.insertBefore(drag.panel, ref);
+    // keep the pointer near the panel when the page needs to scroll
+    if (ev.clientY < 40) window.scrollBy(0, -20);
+    else if (ev.clientY > window.innerHeight - 40) window.scrollBy(0, 20);
+  }
+  function onDragEnd() {
+    if (!drag) return;
+    var started = drag.started;
+    drag.panel.classList.remove('dragging');
+    document.body.classList.remove('layout-busy');
+    drag = null;
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragEnd);
+    window.removeEventListener('pointercancel', onDragEnd);
+    if (started) save();
+  }
+
+  // ---- resizing (width in grid columns) ----
+  var rs = null;
+  function onResizeMove(ev) {
+    if (!rs) return;
+    var c = columns();
+    var left = rs.panel.getBoundingClientRect().left;
+    var want = ev.clientX - left;
+    var n = Math.round((want + c.gap) / (c.w + c.gap));
+    n = Math.max(1, Math.min(c.n, n));
+    var v = n >= c.n && c.n > 1 ? 'full' : n;
+    if (spans[rs.panel.id] !== v) {
+      spans[rs.panel.id] = v;
+      applySpan(rs.panel);
+    }
+  }
+  function onResizeEnd() {
+    if (!rs) return;
+    rs.panel.classList.remove('resizing');
+    document.body.classList.remove('layout-resizing');
+    rs = null;
+    window.removeEventListener('pointermove', onResizeMove);
+    window.removeEventListener('pointerup', onResizeEnd);
+    window.removeEventListener('pointercancel', onResizeEnd);
+    save();
+  }
+
+  panels.forEach(function (p) {
+    var h = p.querySelector(':scope > h2');
+    if (h) {
+      h.classList.add('drag-handle');
+      h.tabIndex = 0;
+      h.title = 'Drag to move this panel (or focus it and press Alt + arrow keys)';
+      h.addEventListener('pointerdown', function (ev) {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        drag = { panel: p, x0: ev.clientX, y0: ev.clientY, started: false };
+        window.addEventListener('pointermove', onDragMove);
+        window.addEventListener('pointerup', onDragEnd);
+        window.addEventListener('pointercancel', onDragEnd);
+      });
+      h.addEventListener('keydown', function (ev) {
+        if (!ev.altKey) return;
+        if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') {
+          if (p.previousElementSibling) grid.insertBefore(p, p.previousElementSibling);
+        } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') {
+          if (p.nextElementSibling) grid.insertBefore(p.nextElementSibling, p);
+        } else return;
+        ev.preventDefault();
+        h.focus();
+        save();
+      });
+    }
+    var g = document.createElement('div');
+    g.className = 'resize-grip';
+    g.title = 'Drag sideways to make this panel narrower or wider';
+    g.setAttribute('aria-hidden', 'true');
+    g.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      rs = { panel: p };
+      p.classList.add('resizing');
+      document.body.classList.add('layout-resizing');
+      window.addEventListener('pointermove', onResizeMove);
+      window.addEventListener('pointerup', onResizeEnd);
+      window.addEventListener('pointercancel', onResizeEnd);
+    });
+    p.appendChild(g);
+  });
+
+  load();
+  panels.forEach(applySpan);
+  window.addEventListener('resize', function () { panels.forEach(applySpan); });
+
+  var btn = document.getElementById('btnResetLayout');
+  if (btn) btn.addEventListener('click', reset);
 })();
 </script>
 
