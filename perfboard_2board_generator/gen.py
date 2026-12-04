@@ -285,42 +285,49 @@ F.parts += [
     ("rect", dict(x0=-0.4, x1=9.4, y0=2.6, y1=9.6, cls="screen")),
     ("text", dict(c=4.5, r=5.9, t='0.96" OLED', cls="onscreen")),
     ("text", dict(c=4.5, r=7.0, t="header along the top", cls="sm onscreen")),
-    ("rect", dict(x0=11.25, x1=18.75, y0=1.25, y1=11.5)),
-    ("circle", dict(c=15, r=5.2, rad=2.6, cls="knob")),
-    ("text", dict(c=15, r=5.5, t="KY-040 knob")),
-    ("text", dict(c=15, r=9.6, t="pins down", cls="sm")),
-    ("rect", dict(x0=17.55, x1=20.45, y0=11.55, y1=14.45)),
-    ("circle", dict(c=19, r=13, rad=0.9, cls="knob")),
-    ("text", dict(c=16.9, r=13.3, t="Back", cls="sm", anchor="end")),
+    # bare EC11-style rotary encoder (about 12 x 12 mm), shaft through the front wall
+    ("rect", dict(x0=12.65, x1=17.35, y0=3.14, y1=7.86)),
+    ("circle", dict(c=15, r=5.5, rad=1.38, cls="knob")),
+    ("text", dict(c=15, r=2.55, t="rotary encoder", cls="sm")),
+    ("text", dict(c=18.0, r=5.0, t="tabs", cls="xs", anchor="start")),
+    ("text", dict(c=18.0, r=5.75, t="bent", cls="xs", anchor="start")),
+    ("text", dict(c=18.0, r=6.5, t="flat", cls="xs", anchor="start")),
+    ("rect", dict(x0=13.55, x1=16.45, y0=9.55, y1=12.45)),
+    ("circle", dict(c=15, r=11, rad=0.9, cls="knob")),
+    ("text", dict(c=13.1, r=11.3, t="Back", cls="sm", anchor="end")),
     ("link", dict(x0=2.5, x1=10.5, y0=13.5, y1=14.5)),
     ("text", dict(c=6.5, r=12.75, t="to main board", cls="xs")),
 ]
 for h, s, net in [("A3", "GND", "gnd"), ("A4", "VCC", "5v"), ("A5", "SCL", "scl"), ("A6", "SDA", "sda")]:
     F.pin(h, net, f"OLED {s}", s, "below", comp=f"OLED {s}")
-for h, s, net in [("K13", "GND", "gnd"), ("K14", "+", "5v"), ("K15", "SW", "sig"), ("K16", "DT", "sig"), ("K17", "CLK", "sig")]:
-    F.pin(h, net, f"Knob {s}", s, "above", comp=f"Knob {s}")
-F.pin("L18", "muted", "Button leg (unused)")
-F.pin("L20", "gnd", "Button leg (GND)", comp="Button GND leg")
-F.pin("N18", "sig", "Button leg (BACK)", comp="Button BACK leg")
-F.pin("N20", "muted", "Button leg (unused)")
+for h, s, net, pos in [("D14", "SW", "sig", "above"), ("D16", "GND", "gnd", "above"),
+                       ("G14", "DT", "sig", "below"), ("G15", "GND", "gnd", "below"), ("G16", "CLK", "sig", "below")]:
+    name = {"D14": "Encoder switch", "D16": "Encoder switch GND", "G14": "Encoder B (DT)",
+            "G15": "Encoder C (GND)", "G16": "Encoder A (CLK)"}[h]
+    F.pin(h, net, name, s, pos, comp=name)
+F.pin("J14", "muted", "Button leg (unused)")
+F.pin("J16", "gnd", "Button leg (GND)", comp="Button GND leg")
+F.pin("L14", "sig", "Button leg (BACK)", comp="Button BACK leg")
+F.pin("L16", "muted", "Button leg (unused)")
 FRONT_LINK_FRONT = [("N3", "GND", "gnd"), ("N4", "5V", "5v"), ("N5", "SCL", "scl"), ("N6", "SDA", "sda"),
                     ("N7", "SW", "sig"), ("N8", "DT", "sig"), ("N9", "CLK", "sig"), ("N10", "BACK", "sig")]
 for h, s, net in FRONT_LINK_FRONT:
     F.pin(h, net, f"Main-board wire {s}", s, "below", comp=f"LINK-F {s}")
 
-F.bare = []
+F.bare = [
+    ([hole("G15"), hole("D15"), hole("D16")], ("G15 → D15 → D16", "Encoder middle pin (C) to the switch's GND pin, under the encoder")),
+]
 F.ins = [
     ("gnd", [(3, 1), (3, 14)], ("A3 → N3", "OLED GND to the GND wire hole (runs under the screen)")),
     ("5v", [(4, 1), (4, 14)], ("A4 → N4", "OLED VCC to the 5V wire hole")),
     ("scl", [(5, 1), (5, 14)], ("A5 → N5", "OLED SCL to the SCL wire hole")),
     ("sda", [(6, 1), (6, 14)], ("A6 → N6", "OLED SDA to the SDA wire hole")),
-    ("gnd", [(13, 11), (13, 0.35), (3, 0.35), (3, 1)], ("K13 → A3", "Knob GND up under the knob and along the top edge to OLED GND")),
-    ("5v", [(14, 11), (14, 11.6), (4.5, 11.6), (4.5, 13.4), (4, 14)], ("K14 → N4", "Knob + to the 5V wire hole (crosses SCL and SDA)")),
-    ("sig", [(15, 11), (15, 12.2), (7, 12.2), (7, 14)], ("K15 → N7", "Knob SW to the SW wire hole")),
-    ("sig", [(16, 11), (16, 12.8), (8, 12.8), (8, 14)], ("K16 → N8", "Knob DT to the DT wire hole")),
-    ("sig", [(17, 11), (17, 13.4), (9, 13.4), (9, 14)], ("K17 → N9", "Knob CLK to the CLK wire hole")),
-    ("sig", [(18, 14), (18, 14.6), (10, 14.6), (10, 14)], ("N18 → N10", "Back button to the BACK wire hole (along the bottom edge)")),
-    ("gnd", [(20, 12), (20, 10.4), (13.6, 10.4), (13, 11)], ("L20 → K13", "Back button's other leg to knob GND")),
+    ("gnd", [(16, 4), (16, 0.35), (3, 0.35), (3, 1)], ("D16 → A3", "Encoder GND up and along the top edge to OLED GND")),
+    ("sig", [(14, 4), (7, 4), (7, 14)], ("D14 → N7", "Encoder switch to the SW wire hole")),
+    ("sig", [(14, 7), (14, 8.6), (8, 8.6), (8, 14)], ("G14 → N8", "Encoder outer pin (B) to the DT wire hole")),
+    ("sig", [(16, 7), (16, 9.2), (9, 9.2), (9, 14)], ("G16 → N9", "Encoder outer pin (A) to the CLK wire hole")),
+    ("sig", [(14, 12), (14, 13.4), (10, 13.4), (10, 14)], ("L14 → N10", "Back button to the BACK wire hole")),
+    ("gnd", [(16, 10), (17.2, 10), (17.2, 4.6), (16, 4)], ("J16 → D16", "Back button's other leg up to encoder GND")),
 ]
 F.fly = []
 
@@ -386,11 +393,11 @@ def norm(g):
 got = {norm(g) for g in groups if len(norm(g)) > 1 or True}
 got = {g for g in got if g}
 expected = [
-    {"Nano GND", "OLED GND", "Knob GND", "Button GND leg", "Sensor GND", "MOSFET GND", "MOSFET VIN−", "PSU −"},
-    {"Nano 5V", "OLED VCC", "Knob +", "Sensor VIN"},
+    {"Nano GND", "OLED GND", "Encoder C (GND)", "Encoder switch GND", "Button GND leg", "Sensor GND", "MOSFET GND", "MOSFET VIN−", "PSU −"},
+    {"Nano 5V", "OLED VCC", "Sensor VIN"},
     {"Nano A4", "OLED SDA", "Sensor SDA"},
     {"Nano A5", "OLED SCL", "Sensor SCL"},
-    {"Nano D2", "Knob CLK"}, {"Nano D3", "Knob DT"}, {"Nano D4", "Knob SW"}, {"Nano D5", "Button BACK leg"},
+    {"Nano D2", "Encoder A (CLK)"}, {"Nano D3", "Encoder B (DT)"}, {"Nano D4", "Encoder switch"}, {"Nano D5", "Button BACK leg"},
     {"Nano D7", "MOSFET TRIG"},
     {"PSU +12", "MOSFET VIN+", "Nano VIN"},
     {"MOSFET OUT+", "Diode cathode", "Valve +"},

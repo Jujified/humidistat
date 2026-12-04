@@ -123,8 +123,8 @@ page = f"""<!doctype html>
   <section aria-labelledby="check-h">
     <h2 id="check-h">Check before you solder</h2>
     <div class="note"><p><b>Hole count.</b> The drawings assume the usual double-sided prototype boards: 5 × 7 cm has 18 × 24 holes and 4 × 6 cm has 14 × 20 holes, with no power rails. Count one long edge of each board before you start. If yours differ, the drawings need redoing before you solder.</p></div>
-    <div class="note"><p><b>Dry fit.</b> Set every part on its board before soldering anything. Module sizes vary between sellers. On the front panel the screen and the knob are only about 3 mm apart, so check that they don't touch.</p></div>
-    <div class="note"><p><b>Knob pin order.</b> Hold the KY-040 with its pins pointing down. The labels should read <code>GND + SW DT CLK</code> from left to right, with GND on K13. If yours read the other way (<code>CLK DT SW + GND</code>), don't solder it yet: all five knob wires would change, including 5 V and GND.</p></div>
+    <div class="note"><p><b>Dry fit.</b> Set every part on its board before soldering anything. Module sizes vary between sellers.</p></div>
+    <div class="note"><p><b>Rotary encoder.</b> It's a bare encoder, not a KY-040 board. The row of three pins (A, GND, B) goes in G14–G16 with the middle pin (GND) on G15. The two switch pins go in D14 and D16. Bend the two wide metal tabs flat so they clear the board. The firmware's built-in pull-ups do the job of the KY-040's resistors, so nothing else is needed. If turning the knob clockwise moves the wrong way on the screen, swap the CLK and DT wires (or set <code>ENCODER_REVERSE</code> in <code>Config.h</code>).</p></div>
     <div class="note"><p><b>Nano orientation.</b> USB faces the left edge of the main board with the parts side up, so D12 … TX1 is row C and D13 … VIN is row I. Check that VIN lands on I15 before you solder.</p></div>
   </section>
 
@@ -161,9 +161,10 @@ page = f"""<!doctype html>
     <h3>Front-panel board</h3>
     <ol class="steps">
       <li><b>Screen.</b> Solder the OLED's header into A3–A6, screen facing out, header along the top.</li>
-      <li><b>Knob.</b> Straighten the KY-040's bent pins so it sits flat, knob up, then solder it into K13–K17.</li>
-      <li><b>Back button.</b> Fit it on L18, L20, N18 and N20. Only the diagonal legs L20 and N18 get wired, so its orientation doesn't matter.</li>
-      <li><b>Insulated wires on the back.</b> Make the {len(F.ins)} wires listed below. Two of them cross other wires; that's fine with insulated wire.</li>
+      <li><b>Encoder.</b> Bend its mounting tabs flat, push its five pins into D14, D16 and G14–G16, shaft facing out, and solder. The threaded collar goes through the front wall of the box and its nut holds the encoder, which takes the force of pushing and turning off the solder joints.</li>
+      <li><b>Back button.</b> Fit it on J14, J16, L14 and L16. Only the diagonal legs J16 and L14 get wired, so its orientation doesn't matter.</li>
+      <li><b>Bare trail on the back.</b> Join G15, D15 and D16 with one short trail under the encoder. D15 must not touch D14.</li>
+      <li><b>Insulated wires on the back.</b> Make the {len(F.ins)} wires listed below. None of them cross.</li>
       <li><b>Wires to the main board.</b> Push each one in from the back and solder it, so the wires leave the back of the panel into the box.</li>
     </ol>
   </section>
@@ -183,16 +184,19 @@ page = f"""<!doctype html>
 
   <section class="cols" aria-label="Front-panel connection lists">
     <div class="card">
+      <h2>Front panel: bare trails (back)</h2>
+      {conn_list(F.bare, "bare")}
+    </div>
+    <div class="card">
       <h2>Front panel: insulated wires (back)</h2>
       {conn_list(F.ins, "ins")}
-      <p class="hint" style="margin-top:10px">There are no bare trails on this board. Every joint is a pin or a wire end.</p>
     </div>
   </section>
 
   <section aria-labelledby="why-h">
     <h2 id="why-h">Why it's laid out this way</h2>
     <ul class="steps" style="padding-left:20px;display:grid;gap:8px;margin:0">
-      <li><b>Board sizes.</b> The front panel can't go smaller than 4 × 6 cm: on a 3 × 7 cm board the screen and the knob fill the whole width and leave no row for the eight wires. The main board fits on 5 × 7 cm; the 7 × 9 cm board stays spare.</li>
+      <li><b>Board sizes.</b> The front panel can't go smaller than 4 × 6 cm: the screen alone is nearly 28 mm tall, so a 3 × 7 cm board leaves no row for the eight wires. The main board fits on 5 × 7 cm; the 7 × 9 cm board stays spare.</li>
       <li>The Nano's USB sits on the main board's left edge and both screw terminals on its right edge, so all three can be reached through the box wall.</li>
       <li>Back, SW, DT, CLK and GND on row A sit straight above Nano D5, D4, D3, D2 and GND, so those five joins are one short trail each.</li>
       <li>The sensor is on a lead, away from the Nano's regulator and the MOSFET, so their heat doesn't skew the humidity reading.</li>
