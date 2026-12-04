@@ -1,0 +1,86 @@
+  /* Layout: one column; the board drawing is the hero, build steps follow in order. */
+  :root {
+    --bg: #f4f6f3; --panel: #ffffff; --line: #d3d9d2; --fg: #1d2420; --muted: #5c6a62;
+    --accent: #1f7a57;
+    --pcb: #e9dcc0; --pcb-edge: #c9b48a; --hole: #b79a5e; --part: #ffffff; --part-edge: #4b5a52;
+    --screen: #1d2b3a; --bare: #9aa3a8; --underlay: #e9dcc0;
+    --n-gnd: #2f3a40; --n-5v: #d9821a; --n-12v: #d23c32; --n-sda: #2a74c4; --n-scl: #8b55c9;
+    --n-sig: #2c9a4c; --n-d7: #0f9aa3; --n-valve: #b5477d;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #131815; --panel: #1b221e; --line: #2d3832; --fg: #e5ece7; --muted: #94a39a; --accent: #5cc595;
+    --pcb: #3a3324; --pcb-edge: #5e5137; --hole: #8c7647; --part: #232b27; --part-edge: #a9b8b0;
+    --screen: #0b1118; --bare: #c3cbd0; --underlay: #3a3324;
+    --n-gnd: #b8c4bd; --n-5v: #f0a040; --n-12v: #ef5f55; --n-sda: #5ea6ec; --n-scl: #b88cec;
+    --n-sig: #5fcf7d; --n-d7: #3cc8cf; --n-valve: #e27aac; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --bg: #131815; --panel: #1b221e; --line: #2d3832; --fg: #e5ece7; --muted: #94a39a; --accent: #5cc595;
+    --pcb: #3a3324; --pcb-edge: #5e5137; --hole: #8c7647; --part: #232b27; --part-edge: #a9b8b0;
+    --screen: #0b1118; --bare: #c3cbd0; --underlay: #3a3324;
+    --n-gnd: #b8c4bd; --n-5v: #f0a040; --n-12v: #ef5f55; --n-sda: #5ea6ec; --n-scl: #b88cec;
+    --n-sig: #5fcf7d; --n-d7: #3cc8cf; --n-valve: #e27aac; color-scheme: dark }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+  main { max-width: 1000px; margin: 0 auto; padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 28px; }
+  main > * { min-width: 0; }
+  h1 { font-size: 26px; margin: 0; text-wrap: balance; }
+  h2 { font-size: 18px; margin: 0 0 8px; text-wrap: balance; }
+  p { margin: 0; max-width: 68ch; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; font-size: 14px; }
+  .facts b { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 7px 14px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .hint { color: var(--muted); font-size: 13px; max-width: 60ch; }
+  .scroll { overflow-x: auto; }
+  .scroll svg { display: block; min-width: 680px; width: 100%; height: auto; }
+  svg text { font-family: var(--f-body); fill: var(--fg); }
+  svg .pcb { fill: var(--pcb); stroke: var(--pcb-edge); stroke-width: 2; }
+  svg .hole { fill: var(--hole); opacity: .55; }
+  svg .rail { fill: none; stroke-width: 3; opacity: .85; }
+  svg .raillbl { font-size: 10px; font-weight: 600; fill: var(--muted); }
+  svg .axis { font-family: var(--f-mono); font-size: 9.5px; fill: var(--muted); }
+  svg .part { fill: var(--part); stroke: var(--part-edge); stroke-width: 1.5; fill-opacity: .9; }
+  svg .part.back { fill: none; stroke-dasharray: 4 3; opacity: .55; }
+  svg .part.screen { fill: var(--screen); fill-opacity: 1; }
+  svg .part.back.screen { fill: none; }
+  svg .part.knob { fill-opacity: .6; }
+  svg .part.tb { fill: var(--n-sig); fill-opacity: .35; }
+  svg .part.screw { fill: var(--part); }
+  svg .part.pad { fill: var(--hole); }
+  svg .part.diode { fill: var(--n-gnd); }
+  svg .stripe { fill: none; stroke: var(--bare); stroke-width: 2.5; stroke-dasharray: 3 5; }
+  svg .plbl { font-size: 12px; font-weight: 700; }
+  svg .plbl.sm { font-size: 10px; font-weight: 400; fill: var(--muted); }
+  svg .plbl.xs { font-size: 9px; font-weight: 600; fill: var(--muted); }
+  svg .pinlbl { font-size: 8.5px; font-weight: 600; fill: var(--muted); }
+  svg .pin { stroke: var(--panel); stroke-width: 1.2; }
+  svg .bare { fill: none; stroke: var(--bare); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+  svg .under { fill: none; stroke: var(--underlay); stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+  svg .ins { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  svg .fly { fill: none; stroke-width: 3; stroke-dasharray: 7 4; stroke-linecap: round; stroke-linejoin: round; }
+  svg .ghost { opacity: .18; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; }
+  .legend i.bare { height: 7px; background: var(--bare); }
+  .legend i.fly { background: repeating-linear-gradient(90deg, var(--n-12v) 0 7px, transparent 7px 11px); }
+  ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  ol.steps li { max-width: 72ch; }
+  ul.conn { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 14px; }
+  ul.conn li { display: flex; gap: 8px; align-items: baseline; }
+  ul.conn b { font-family: var(--f-mono); font-weight: 500; white-space: nowrap; }
+  .sw { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .note { border-left: 3px solid var(--n-5v); padding: 4px 0 4px 12px; }
+  .note + .note { margin-top: 10px; }
+  code { font-family: var(--f-mono); font-size: 13px; }
+

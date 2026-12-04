@@ -1,0 +1,2208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Humidistat Perfboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+  /* Layout: one column; the board drawing is the hero, build steps follow in order. */
+  :root {
+    --bg: #f4f6f3; --panel: #ffffff; --line: #d3d9d2; --fg: #1d2420; --muted: #5c6a62;
+    --accent: #1f7a57;
+    --pcb: #e9dcc0; --pcb-edge: #c9b48a; --hole: #b79a5e; --part: #ffffff; --part-edge: #4b5a52;
+    --screen: #1d2b3a; --bare: #9aa3a8; --underlay: #e9dcc0;
+    --n-gnd: #2f3a40; --n-5v: #d9821a; --n-12v: #d23c32; --n-sda: #2a74c4; --n-scl: #8b55c9;
+    --n-sig: #2c9a4c; --n-d7: #0f9aa3; --n-valve: #b5477d;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #131815; --panel: #1b221e; --line: #2d3832; --fg: #e5ece7; --muted: #94a39a; --accent: #5cc595;
+    --pcb: #3a3324; --pcb-edge: #5e5137; --hole: #8c7647; --part: #232b27; --part-edge: #a9b8b0;
+    --screen: #0b1118; --bare: #c3cbd0; --underlay: #3a3324;
+    --n-gnd: #b8c4bd; --n-5v: #f0a040; --n-12v: #ef5f55; --n-sda: #5ea6ec; --n-scl: #b88cec;
+    --n-sig: #5fcf7d; --n-d7: #3cc8cf; --n-valve: #e27aac; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --bg: #131815; --panel: #1b221e; --line: #2d3832; --fg: #e5ece7; --muted: #94a39a; --accent: #5cc595;
+    --pcb: #3a3324; --pcb-edge: #5e5137; --hole: #8c7647; --part: #232b27; --part-edge: #a9b8b0;
+    --screen: #0b1118; --bare: #c3cbd0; --underlay: #3a3324;
+    --n-gnd: #b8c4bd; --n-5v: #f0a040; --n-12v: #ef5f55; --n-sda: #5ea6ec; --n-scl: #b88cec;
+    --n-sig: #5fcf7d; --n-d7: #3cc8cf; --n-valve: #e27aac; color-scheme: dark }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+  main { max-width: 1000px; margin: 0 auto; padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 28px; }
+  main > * { min-width: 0; }
+  h1 { font-size: 26px; margin: 0; text-wrap: balance; }
+  h2 { font-size: 18px; margin: 0 0 8px; text-wrap: balance; }
+  p { margin: 0; max-width: 68ch; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; font-size: 14px; }
+  .facts b { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 7px 14px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .hint { color: var(--muted); font-size: 13px; max-width: 60ch; }
+  .scroll { overflow-x: auto; }
+  .scroll svg { display: block; min-width: 680px; width: 100%; height: auto; }
+  svg text { font-family: var(--f-body); fill: var(--fg); }
+  svg .pcb { fill: var(--pcb); stroke: var(--pcb-edge); stroke-width: 2; }
+  svg .hole { fill: var(--hole); opacity: .55; }
+  svg .rail { fill: none; stroke-width: 3; opacity: .85; }
+  svg .raillbl { font-size: 10px; font-weight: 600; fill: var(--muted); }
+  svg .axis { font-family: var(--f-mono); font-size: 9.5px; fill: var(--muted); }
+  svg .part { fill: var(--part); stroke: var(--part-edge); stroke-width: 1.5; fill-opacity: .9; }
+  svg .part.back { fill: none; stroke-dasharray: 4 3; opacity: .55; }
+  svg .part.screen { fill: var(--screen); fill-opacity: 1; }
+  svg .part.back.screen { fill: none; }
+  svg .part.knob { fill-opacity: .6; }
+  svg .part.tb { fill: var(--n-sig); fill-opacity: .35; }
+  svg .part.screw { fill: var(--part); }
+  svg .part.pad { fill: var(--hole); }
+  svg .part.diode { fill: var(--n-gnd); }
+  svg .stripe { fill: none; stroke: var(--bare); stroke-width: 2.5; stroke-dasharray: 3 5; }
+  svg .plbl { font-size: 12px; font-weight: 700; }
+  svg .plbl.sm { font-size: 10px; font-weight: 400; fill: var(--muted); }
+  svg .plbl.xs { font-size: 9px; font-weight: 600; fill: var(--muted); }
+  svg .pinlbl { font-size: 8.5px; font-weight: 600; fill: var(--muted); }
+  svg .pin { stroke: var(--panel); stroke-width: 1.2; }
+  svg .bare { fill: none; stroke: var(--bare); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+  svg .under { fill: none; stroke: var(--underlay); stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+  svg .ins { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  svg .fly { fill: none; stroke-width: 3; stroke-dasharray: 7 4; stroke-linecap: round; stroke-linejoin: round; }
+  svg .ghost { opacity: .18; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; }
+  .legend i.bare { height: 7px; background: var(--bare); }
+  .legend i.fly { background: repeating-linear-gradient(90deg, var(--n-12v) 0 7px, transparent 7px 11px); }
+  ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  ol.steps li { max-width: 72ch; }
+  ul.conn { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 14px; }
+  ul.conn li { display: flex; gap: 8px; align-items: baseline; }
+  ul.conn b { font-family: var(--f-mono); font-weight: 500; white-space: nowrap; }
+  .sw { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .note { border-left: 3px solid var(--n-5v); padding: 4px 0 4px 12px; }
+  .note + .note { margin-top: 10px; }
+  code { font-family: var(--f-mono); font-size: 13px; }
+</style>
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>Humidistat perfboard</h1>
+    <p class="sub">Nano build: everything on one board. 12 V power and the valve connect with screw terminals. No capacitor.</p>
+    <div class="facts">
+      <span>Board area <b>29 × 26</b> holes, plus one rail at the top and one at the bottom (about 75 × 72 mm)</span>
+      <span><b>11</b> bare solder trails</span>
+      <span><b>13</b> insulated wires on the back</span>
+      <span><b>6</b> short wires from the MOSFET module</span>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="board-h">
+    <div class="bar">
+      <h2 id="board-h" style="margin:0">Board layout</h2>
+      <div class="seg" role="group" aria-label="Board side">
+        <button type="button" id="btn-front" aria-pressed="true">Front (parts side)</button>
+        <button type="button" id="btn-back" aria-pressed="false">Back (solder side)</button>
+      </div>
+    </div>
+    <p class="hint" id="hint-front">This is the parts side. Use it to place the parts. The faint lines are the wiring on the back.</p>
+    <p class="hint" id="hint-back" hidden>This is the solder side, mirrored, exactly as you see it when you flip the board over. Columns run right to left here. Dashed outlines show where the parts sit on the other side.</p>
+    <div class="scroll" id="view-front"><svg viewBox="0 0 747 650" role="img" aria-label="Perfboard front view">
+<rect class="pcb" x="41.7" y="16.8" width="644.6" height="620.4" rx="6"/>
+<rect class="rail" x="47.2" y="22.96" width="633.6" height="14.08" rx="7.04" style="stroke:var(--n-5v)"/>
+<text class="raillbl" x="364.0" y="33.5" text-anchor="middle">+5 V rail</text>
+<rect class="rail" x="47.2" y="616.96" width="633.6" height="14.08" rx="7.04" style="stroke:var(--n-gnd)"/>
+<text class="raillbl" x="364.0" y="627.5" text-anchor="middle">GND rail</text>
+<text class="axis" x="56" y="13.5" text-anchor="middle">1</text>
+<text class="axis" x="78" y="13.5" text-anchor="middle">2</text>
+<text class="axis" x="100" y="13.5" text-anchor="middle">3</text>
+<text class="axis" x="122" y="13.5" text-anchor="middle">4</text>
+<text class="axis" x="144" y="13.5" text-anchor="middle">5</text>
+<text class="axis" x="166" y="13.5" text-anchor="middle">6</text>
+<text class="axis" x="188" y="13.5" text-anchor="middle">7</text>
+<text class="axis" x="210" y="13.5" text-anchor="middle">8</text>
+<text class="axis" x="232" y="13.5" text-anchor="middle">9</text>
+<text class="axis" x="254" y="13.5" text-anchor="middle">10</text>
+<text class="axis" x="276" y="13.5" text-anchor="middle">11</text>
+<text class="axis" x="298" y="13.5" text-anchor="middle">12</text>
+<text class="axis" x="320" y="13.5" text-anchor="middle">13</text>
+<text class="axis" x="342" y="13.5" text-anchor="middle">14</text>
+<text class="axis" x="364" y="13.5" text-anchor="middle">15</text>
+<text class="axis" x="386" y="13.5" text-anchor="middle">16</text>
+<text class="axis" x="408" y="13.5" text-anchor="middle">17</text>
+<text class="axis" x="430" y="13.5" text-anchor="middle">18</text>
+<text class="axis" x="452" y="13.5" text-anchor="middle">19</text>
+<text class="axis" x="474" y="13.5" text-anchor="middle">20</text>
+<text class="axis" x="496" y="13.5" text-anchor="middle">21</text>
+<text class="axis" x="518" y="13.5" text-anchor="middle">22</text>
+<text class="axis" x="540" y="13.5" text-anchor="middle">23</text>
+<text class="axis" x="562" y="13.5" text-anchor="middle">24</text>
+<text class="axis" x="584" y="13.5" text-anchor="middle">25</text>
+<text class="axis" x="606" y="13.5" text-anchor="middle">26</text>
+<text class="axis" x="628" y="13.5" text-anchor="middle">27</text>
+<text class="axis" x="650" y="13.5" text-anchor="middle">28</text>
+<text class="axis" x="672" y="13.5" text-anchor="middle">29</text>
+<text class="axis" x="31.8" y="55.5" text-anchor="end">A</text>
+<text class="axis" x="31.8" y="77.5" text-anchor="end">B</text>
+<text class="axis" x="31.8" y="99.5" text-anchor="end">C</text>
+<text class="axis" x="31.8" y="121.5" text-anchor="end">D</text>
+<text class="axis" x="31.8" y="143.5" text-anchor="end">E</text>
+<text class="axis" x="31.8" y="165.5" text-anchor="end">F</text>
+<text class="axis" x="31.8" y="187.5" text-anchor="end">G</text>
+<text class="axis" x="31.8" y="209.5" text-anchor="end">H</text>
+<text class="axis" x="31.8" y="231.5" text-anchor="end">I</text>
+<text class="axis" x="31.8" y="253.5" text-anchor="end">J</text>
+<text class="axis" x="31.8" y="275.5" text-anchor="end">K</text>
+<text class="axis" x="31.8" y="297.5" text-anchor="end">L</text>
+<text class="axis" x="31.8" y="319.5" text-anchor="end">M</text>
+<text class="axis" x="31.8" y="341.5" text-anchor="end">N</text>
+<text class="axis" x="31.8" y="363.5" text-anchor="end">O</text>
+<text class="axis" x="31.8" y="385.5" text-anchor="end">P</text>
+<text class="axis" x="31.8" y="407.5" text-anchor="end">Q</text>
+<text class="axis" x="31.8" y="429.5" text-anchor="end">R</text>
+<text class="axis" x="31.8" y="451.5" text-anchor="end">S</text>
+<text class="axis" x="31.8" y="473.5" text-anchor="end">T</text>
+<text class="axis" x="31.8" y="495.5" text-anchor="end">U</text>
+<text class="axis" x="31.8" y="517.5" text-anchor="end">V</text>
+<text class="axis" x="31.8" y="539.5" text-anchor="end">W</text>
+<text class="axis" x="31.8" y="561.5" text-anchor="end">X</text>
+<text class="axis" x="31.8" y="583.5" text-anchor="end">Y</text>
+<text class="axis" x="31.8" y="605.5" text-anchor="end">Z</text>
+<circle class="hole" cx="56" cy="52" r="4.4"/>
+<circle class="hole" cx="56" cy="74" r="4.4"/>
+<circle class="hole" cx="56" cy="96" r="4.4"/>
+<circle class="hole" cx="56" cy="118" r="4.4"/>
+<circle class="hole" cx="56" cy="140" r="4.4"/>
+<circle class="hole" cx="56" cy="162" r="4.4"/>
+<circle class="hole" cx="56" cy="184" r="4.4"/>
+<circle class="hole" cx="56" cy="206" r="4.4"/>
+<circle class="hole" cx="56" cy="228" r="4.4"/>
+<circle class="hole" cx="56" cy="250" r="4.4"/>
+<circle class="hole" cx="56" cy="272" r="4.4"/>
+<circle class="hole" cx="56" cy="294" r="4.4"/>
+<circle class="hole" cx="56" cy="316" r="4.4"/>
+<circle class="hole" cx="56" cy="338" r="4.4"/>
+<circle class="hole" cx="56" cy="360" r="4.4"/>
+<circle class="hole" cx="56" cy="382" r="4.4"/>
+<circle class="hole" cx="56" cy="404" r="4.4"/>
+<circle class="hole" cx="56" cy="426" r="4.4"/>
+<circle class="hole" cx="56" cy="448" r="4.4"/>
+<circle class="hole" cx="56" cy="470" r="4.4"/>
+<circle class="hole" cx="56" cy="492" r="4.4"/>
+<circle class="hole" cx="56" cy="514" r="4.4"/>
+<circle class="hole" cx="56" cy="536" r="4.4"/>
+<circle class="hole" cx="56" cy="558" r="4.4"/>
+<circle class="hole" cx="56" cy="580" r="4.4"/>
+<circle class="hole" cx="56" cy="602" r="4.4"/>
+<circle class="hole" cx="78" cy="52" r="4.4"/>
+<circle class="hole" cx="78" cy="74" r="4.4"/>
+<circle class="hole" cx="78" cy="96" r="4.4"/>
+<circle class="hole" cx="78" cy="118" r="4.4"/>
+<circle class="hole" cx="78" cy="140" r="4.4"/>
+<circle class="hole" cx="78" cy="162" r="4.4"/>
+<circle class="hole" cx="78" cy="184" r="4.4"/>
+<circle class="hole" cx="78" cy="206" r="4.4"/>
+<circle class="hole" cx="78" cy="228" r="4.4"/>
+<circle class="hole" cx="78" cy="250" r="4.4"/>
+<circle class="hole" cx="78" cy="272" r="4.4"/>
+<circle class="hole" cx="78" cy="294" r="4.4"/>
+<circle class="hole" cx="78" cy="316" r="4.4"/>
+<circle class="hole" cx="78" cy="338" r="4.4"/>
+<circle class="hole" cx="78" cy="360" r="4.4"/>
+<circle class="hole" cx="78" cy="382" r="4.4"/>
+<circle class="hole" cx="78" cy="404" r="4.4"/>
+<circle class="hole" cx="78" cy="426" r="4.4"/>
+<circle class="hole" cx="78" cy="448" r="4.4"/>
+<circle class="hole" cx="78" cy="470" r="4.4"/>
+<circle class="hole" cx="78" cy="492" r="4.4"/>
+<circle class="hole" cx="78" cy="514" r="4.4"/>
+<circle class="hole" cx="78" cy="536" r="4.4"/>
+<circle class="hole" cx="78" cy="558" r="4.4"/>
+<circle class="hole" cx="78" cy="580" r="4.4"/>
+<circle class="hole" cx="78" cy="602" r="4.4"/>
+<circle class="hole" cx="100" cy="52" r="4.4"/>
+<circle class="hole" cx="100" cy="74" r="4.4"/>
+<circle class="hole" cx="100" cy="96" r="4.4"/>
+<circle class="hole" cx="100" cy="118" r="4.4"/>
+<circle class="hole" cx="100" cy="140" r="4.4"/>
+<circle class="hole" cx="100" cy="162" r="4.4"/>
+<circle class="hole" cx="100" cy="184" r="4.4"/>
+<circle class="hole" cx="100" cy="206" r="4.4"/>
+<circle class="hole" cx="100" cy="228" r="4.4"/>
+<circle class="hole" cx="100" cy="250" r="4.4"/>
+<circle class="hole" cx="100" cy="272" r="4.4"/>
+<circle class="hole" cx="100" cy="294" r="4.4"/>
+<circle class="hole" cx="100" cy="316" r="4.4"/>
+<circle class="hole" cx="100" cy="338" r="4.4"/>
+<circle class="hole" cx="100" cy="360" r="4.4"/>
+<circle class="hole" cx="100" cy="382" r="4.4"/>
+<circle class="hole" cx="100" cy="404" r="4.4"/>
+<circle class="hole" cx="100" cy="426" r="4.4"/>
+<circle class="hole" cx="100" cy="448" r="4.4"/>
+<circle class="hole" cx="100" cy="470" r="4.4"/>
+<circle class="hole" cx="100" cy="492" r="4.4"/>
+<circle class="hole" cx="100" cy="514" r="4.4"/>
+<circle class="hole" cx="100" cy="536" r="4.4"/>
+<circle class="hole" cx="100" cy="558" r="4.4"/>
+<circle class="hole" cx="100" cy="580" r="4.4"/>
+<circle class="hole" cx="100" cy="602" r="4.4"/>
+<circle class="hole" cx="122" cy="52" r="4.4"/>
+<circle class="hole" cx="122" cy="74" r="4.4"/>
+<circle class="hole" cx="122" cy="96" r="4.4"/>
+<circle class="hole" cx="122" cy="118" r="4.4"/>
+<circle class="hole" cx="122" cy="140" r="4.4"/>
+<circle class="hole" cx="122" cy="162" r="4.4"/>
+<circle class="hole" cx="122" cy="184" r="4.4"/>
+<circle class="hole" cx="122" cy="206" r="4.4"/>
+<circle class="hole" cx="122" cy="228" r="4.4"/>
+<circle class="hole" cx="122" cy="250" r="4.4"/>
+<circle class="hole" cx="122" cy="272" r="4.4"/>
+<circle class="hole" cx="122" cy="294" r="4.4"/>
+<circle class="hole" cx="122" cy="316" r="4.4"/>
+<circle class="hole" cx="122" cy="338" r="4.4"/>
+<circle class="hole" cx="122" cy="360" r="4.4"/>
+<circle class="hole" cx="122" cy="382" r="4.4"/>
+<circle class="hole" cx="122" cy="404" r="4.4"/>
+<circle class="hole" cx="122" cy="426" r="4.4"/>
+<circle class="hole" cx="122" cy="448" r="4.4"/>
+<circle class="hole" cx="122" cy="470" r="4.4"/>
+<circle class="hole" cx="122" cy="492" r="4.4"/>
+<circle class="hole" cx="122" cy="514" r="4.4"/>
+<circle class="hole" cx="122" cy="536" r="4.4"/>
+<circle class="hole" cx="122" cy="558" r="4.4"/>
+<circle class="hole" cx="122" cy="580" r="4.4"/>
+<circle class="hole" cx="122" cy="602" r="4.4"/>
+<circle class="hole" cx="144" cy="52" r="4.4"/>
+<circle class="hole" cx="144" cy="74" r="4.4"/>
+<circle class="hole" cx="144" cy="96" r="4.4"/>
+<circle class="hole" cx="144" cy="118" r="4.4"/>
+<circle class="hole" cx="144" cy="140" r="4.4"/>
+<circle class="hole" cx="144" cy="162" r="4.4"/>
+<circle class="hole" cx="144" cy="184" r="4.4"/>
+<circle class="hole" cx="144" cy="206" r="4.4"/>
+<circle class="hole" cx="144" cy="228" r="4.4"/>
+<circle class="hole" cx="144" cy="250" r="4.4"/>
+<circle class="hole" cx="144" cy="272" r="4.4"/>
+<circle class="hole" cx="144" cy="294" r="4.4"/>
+<circle class="hole" cx="144" cy="316" r="4.4"/>
+<circle class="hole" cx="144" cy="338" r="4.4"/>
+<circle class="hole" cx="144" cy="360" r="4.4"/>
+<circle class="hole" cx="144" cy="382" r="4.4"/>
+<circle class="hole" cx="144" cy="404" r="4.4"/>
+<circle class="hole" cx="144" cy="426" r="4.4"/>
+<circle class="hole" cx="144" cy="448" r="4.4"/>
+<circle class="hole" cx="144" cy="470" r="4.4"/>
+<circle class="hole" cx="144" cy="492" r="4.4"/>
+<circle class="hole" cx="144" cy="514" r="4.4"/>
+<circle class="hole" cx="144" cy="536" r="4.4"/>
+<circle class="hole" cx="144" cy="558" r="4.4"/>
+<circle class="hole" cx="144" cy="580" r="4.4"/>
+<circle class="hole" cx="144" cy="602" r="4.4"/>
+<circle class="hole" cx="166" cy="52" r="4.4"/>
+<circle class="hole" cx="166" cy="74" r="4.4"/>
+<circle class="hole" cx="166" cy="96" r="4.4"/>
+<circle class="hole" cx="166" cy="118" r="4.4"/>
+<circle class="hole" cx="166" cy="140" r="4.4"/>
+<circle class="hole" cx="166" cy="162" r="4.4"/>
+<circle class="hole" cx="166" cy="184" r="4.4"/>
+<circle class="hole" cx="166" cy="206" r="4.4"/>
+<circle class="hole" cx="166" cy="228" r="4.4"/>
+<circle class="hole" cx="166" cy="250" r="4.4"/>
+<circle class="hole" cx="166" cy="272" r="4.4"/>
+<circle class="hole" cx="166" cy="294" r="4.4"/>
+<circle class="hole" cx="166" cy="316" r="4.4"/>
+<circle class="hole" cx="166" cy="338" r="4.4"/>
+<circle class="hole" cx="166" cy="360" r="4.4"/>
+<circle class="hole" cx="166" cy="382" r="4.4"/>
+<circle class="hole" cx="166" cy="404" r="4.4"/>
+<circle class="hole" cx="166" cy="426" r="4.4"/>
+<circle class="hole" cx="166" cy="448" r="4.4"/>
+<circle class="hole" cx="166" cy="470" r="4.4"/>
+<circle class="hole" cx="166" cy="492" r="4.4"/>
+<circle class="hole" cx="166" cy="514" r="4.4"/>
+<circle class="hole" cx="166" cy="536" r="4.4"/>
+<circle class="hole" cx="166" cy="558" r="4.4"/>
+<circle class="hole" cx="166" cy="580" r="4.4"/>
+<circle class="hole" cx="166" cy="602" r="4.4"/>
+<circle class="hole" cx="188" cy="52" r="4.4"/>
+<circle class="hole" cx="188" cy="74" r="4.4"/>
+<circle class="hole" cx="188" cy="96" r="4.4"/>
+<circle class="hole" cx="188" cy="118" r="4.4"/>
+<circle class="hole" cx="188" cy="140" r="4.4"/>
+<circle class="hole" cx="188" cy="162" r="4.4"/>
+<circle class="hole" cx="188" cy="184" r="4.4"/>
+<circle class="hole" cx="188" cy="206" r="4.4"/>
+<circle class="hole" cx="188" cy="228" r="4.4"/>
+<circle class="hole" cx="188" cy="250" r="4.4"/>
+<circle class="hole" cx="188" cy="272" r="4.4"/>
+<circle class="hole" cx="188" cy="294" r="4.4"/>
+<circle class="hole" cx="188" cy="316" r="4.4"/>
+<circle class="hole" cx="188" cy="338" r="4.4"/>
+<circle class="hole" cx="188" cy="360" r="4.4"/>
+<circle class="hole" cx="188" cy="382" r="4.4"/>
+<circle class="hole" cx="188" cy="404" r="4.4"/>
+<circle class="hole" cx="188" cy="426" r="4.4"/>
+<circle class="hole" cx="188" cy="448" r="4.4"/>
+<circle class="hole" cx="188" cy="470" r="4.4"/>
+<circle class="hole" cx="188" cy="492" r="4.4"/>
+<circle class="hole" cx="188" cy="514" r="4.4"/>
+<circle class="hole" cx="188" cy="536" r="4.4"/>
+<circle class="hole" cx="188" cy="558" r="4.4"/>
+<circle class="hole" cx="188" cy="580" r="4.4"/>
+<circle class="hole" cx="188" cy="602" r="4.4"/>
+<circle class="hole" cx="210" cy="52" r="4.4"/>
+<circle class="hole" cx="210" cy="74" r="4.4"/>
+<circle class="hole" cx="210" cy="96" r="4.4"/>
+<circle class="hole" cx="210" cy="118" r="4.4"/>
+<circle class="hole" cx="210" cy="140" r="4.4"/>
+<circle class="hole" cx="210" cy="162" r="4.4"/>
+<circle class="hole" cx="210" cy="184" r="4.4"/>
+<circle class="hole" cx="210" cy="206" r="4.4"/>
+<circle class="hole" cx="210" cy="228" r="4.4"/>
+<circle class="hole" cx="210" cy="250" r="4.4"/>
+<circle class="hole" cx="210" cy="272" r="4.4"/>
+<circle class="hole" cx="210" cy="294" r="4.4"/>
+<circle class="hole" cx="210" cy="316" r="4.4"/>
+<circle class="hole" cx="210" cy="338" r="4.4"/>
+<circle class="hole" cx="210" cy="360" r="4.4"/>
+<circle class="hole" cx="210" cy="382" r="4.4"/>
+<circle class="hole" cx="210" cy="404" r="4.4"/>
+<circle class="hole" cx="210" cy="426" r="4.4"/>
+<circle class="hole" cx="210" cy="448" r="4.4"/>
+<circle class="hole" cx="210" cy="470" r="4.4"/>
+<circle class="hole" cx="210" cy="492" r="4.4"/>
+<circle class="hole" cx="210" cy="514" r="4.4"/>
+<circle class="hole" cx="210" cy="536" r="4.4"/>
+<circle class="hole" cx="210" cy="558" r="4.4"/>
+<circle class="hole" cx="210" cy="580" r="4.4"/>
+<circle class="hole" cx="210" cy="602" r="4.4"/>
+<circle class="hole" cx="232" cy="52" r="4.4"/>
+<circle class="hole" cx="232" cy="74" r="4.4"/>
+<circle class="hole" cx="232" cy="96" r="4.4"/>
+<circle class="hole" cx="232" cy="118" r="4.4"/>
+<circle class="hole" cx="232" cy="140" r="4.4"/>
+<circle class="hole" cx="232" cy="162" r="4.4"/>
+<circle class="hole" cx="232" cy="184" r="4.4"/>
+<circle class="hole" cx="232" cy="206" r="4.4"/>
+<circle class="hole" cx="232" cy="228" r="4.4"/>
+<circle class="hole" cx="232" cy="250" r="4.4"/>
+<circle class="hole" cx="232" cy="272" r="4.4"/>
+<circle class="hole" cx="232" cy="294" r="4.4"/>
+<circle class="hole" cx="232" cy="316" r="4.4"/>
+<circle class="hole" cx="232" cy="338" r="4.4"/>
+<circle class="hole" cx="232" cy="360" r="4.4"/>
+<circle class="hole" cx="232" cy="382" r="4.4"/>
+<circle class="hole" cx="232" cy="404" r="4.4"/>
+<circle class="hole" cx="232" cy="426" r="4.4"/>
+<circle class="hole" cx="232" cy="448" r="4.4"/>
+<circle class="hole" cx="232" cy="470" r="4.4"/>
+<circle class="hole" cx="232" cy="492" r="4.4"/>
+<circle class="hole" cx="232" cy="514" r="4.4"/>
+<circle class="hole" cx="232" cy="536" r="4.4"/>
+<circle class="hole" cx="232" cy="558" r="4.4"/>
+<circle class="hole" cx="232" cy="580" r="4.4"/>
+<circle class="hole" cx="232" cy="602" r="4.4"/>
+<circle class="hole" cx="254" cy="52" r="4.4"/>
+<circle class="hole" cx="254" cy="74" r="4.4"/>
+<circle class="hole" cx="254" cy="96" r="4.4"/>
+<circle class="hole" cx="254" cy="118" r="4.4"/>
+<circle class="hole" cx="254" cy="140" r="4.4"/>
+<circle class="hole" cx="254" cy="162" r="4.4"/>
+<circle class="hole" cx="254" cy="184" r="4.4"/>
+<circle class="hole" cx="254" cy="206" r="4.4"/>
+<circle class="hole" cx="254" cy="228" r="4.4"/>
+<circle class="hole" cx="254" cy="250" r="4.4"/>
+<circle class="hole" cx="254" cy="272" r="4.4"/>
+<circle class="hole" cx="254" cy="294" r="4.4"/>
+<circle class="hole" cx="254" cy="316" r="4.4"/>
+<circle class="hole" cx="254" cy="338" r="4.4"/>
+<circle class="hole" cx="254" cy="360" r="4.4"/>
+<circle class="hole" cx="254" cy="382" r="4.4"/>
+<circle class="hole" cx="254" cy="404" r="4.4"/>
+<circle class="hole" cx="254" cy="426" r="4.4"/>
+<circle class="hole" cx="254" cy="448" r="4.4"/>
+<circle class="hole" cx="254" cy="470" r="4.4"/>
+<circle class="hole" cx="254" cy="492" r="4.4"/>
+<circle class="hole" cx="254" cy="514" r="4.4"/>
+<circle class="hole" cx="254" cy="536" r="4.4"/>
+<circle class="hole" cx="254" cy="558" r="4.4"/>
+<circle class="hole" cx="254" cy="580" r="4.4"/>
+<circle class="hole" cx="254" cy="602" r="4.4"/>
+<circle class="hole" cx="276" cy="52" r="4.4"/>
+<circle class="hole" cx="276" cy="74" r="4.4"/>
+<circle class="hole" cx="276" cy="96" r="4.4"/>
+<circle class="hole" cx="276" cy="118" r="4.4"/>
+<circle class="hole" cx="276" cy="140" r="4.4"/>
+<circle class="hole" cx="276" cy="162" r="4.4"/>
+<circle class="hole" cx="276" cy="184" r="4.4"/>
+<circle class="hole" cx="276" cy="206" r="4.4"/>
+<circle class="hole" cx="276" cy="228" r="4.4"/>
+<circle class="hole" cx="276" cy="250" r="4.4"/>
+<circle class="hole" cx="276" cy="272" r="4.4"/>
+<circle class="hole" cx="276" cy="294" r="4.4"/>
+<circle class="hole" cx="276" cy="316" r="4.4"/>
+<circle class="hole" cx="276" cy="338" r="4.4"/>
+<circle class="hole" cx="276" cy="360" r="4.4"/>
+<circle class="hole" cx="276" cy="382" r="4.4"/>
+<circle class="hole" cx="276" cy="404" r="4.4"/>
+<circle class="hole" cx="276" cy="426" r="4.4"/>
+<circle class="hole" cx="276" cy="448" r="4.4"/>
+<circle class="hole" cx="276" cy="470" r="4.4"/>
+<circle class="hole" cx="276" cy="492" r="4.4"/>
+<circle class="hole" cx="276" cy="514" r="4.4"/>
+<circle class="hole" cx="276" cy="536" r="4.4"/>
+<circle class="hole" cx="276" cy="558" r="4.4"/>
+<circle class="hole" cx="276" cy="580" r="4.4"/>
+<circle class="hole" cx="276" cy="602" r="4.4"/>
+<circle class="hole" cx="298" cy="52" r="4.4"/>
+<circle class="hole" cx="298" cy="74" r="4.4"/>
+<circle class="hole" cx="298" cy="96" r="4.4"/>
+<circle class="hole" cx="298" cy="118" r="4.4"/>
+<circle class="hole" cx="298" cy="140" r="4.4"/>
+<circle class="hole" cx="298" cy="162" r="4.4"/>
+<circle class="hole" cx="298" cy="184" r="4.4"/>
+<circle class="hole" cx="298" cy="206" r="4.4"/>
+<circle class="hole" cx="298" cy="228" r="4.4"/>
+<circle class="hole" cx="298" cy="250" r="4.4"/>
+<circle class="hole" cx="298" cy="272" r="4.4"/>
+<circle class="hole" cx="298" cy="294" r="4.4"/>
+<circle class="hole" cx="298" cy="316" r="4.4"/>
+<circle class="hole" cx="298" cy="338" r="4.4"/>
+<circle class="hole" cx="298" cy="360" r="4.4"/>
+<circle class="hole" cx="298" cy="382" r="4.4"/>
+<circle class="hole" cx="298" cy="404" r="4.4"/>
+<circle class="hole" cx="298" cy="426" r="4.4"/>
+<circle class="hole" cx="298" cy="448" r="4.4"/>
+<circle class="hole" cx="298" cy="470" r="4.4"/>
+<circle class="hole" cx="298" cy="492" r="4.4"/>
+<circle class="hole" cx="298" cy="514" r="4.4"/>
+<circle class="hole" cx="298" cy="536" r="4.4"/>
+<circle class="hole" cx="298" cy="558" r="4.4"/>
+<circle class="hole" cx="298" cy="580" r="4.4"/>
+<circle class="hole" cx="298" cy="602" r="4.4"/>
+<circle class="hole" cx="320" cy="52" r="4.4"/>
+<circle class="hole" cx="320" cy="74" r="4.4"/>
+<circle class="hole" cx="320" cy="96" r="4.4"/>
+<circle class="hole" cx="320" cy="118" r="4.4"/>
+<circle class="hole" cx="320" cy="140" r="4.4"/>
+<circle class="hole" cx="320" cy="162" r="4.4"/>
+<circle class="hole" cx="320" cy="184" r="4.4"/>
+<circle class="hole" cx="320" cy="206" r="4.4"/>
+<circle class="hole" cx="320" cy="228" r="4.4"/>
+<circle class="hole" cx="320" cy="250" r="4.4"/>
+<circle class="hole" cx="320" cy="272" r="4.4"/>
+<circle class="hole" cx="320" cy="294" r="4.4"/>
+<circle class="hole" cx="320" cy="316" r="4.4"/>
+<circle class="hole" cx="320" cy="338" r="4.4"/>
+<circle class="hole" cx="320" cy="360" r="4.4"/>
+<circle class="hole" cx="320" cy="382" r="4.4"/>
+<circle class="hole" cx="320" cy="404" r="4.4"/>
+<circle class="hole" cx="320" cy="426" r="4.4"/>
+<circle class="hole" cx="320" cy="448" r="4.4"/>
+<circle class="hole" cx="320" cy="470" r="4.4"/>
+<circle class="hole" cx="320" cy="492" r="4.4"/>
+<circle class="hole" cx="320" cy="514" r="4.4"/>
+<circle class="hole" cx="320" cy="536" r="4.4"/>
+<circle class="hole" cx="320" cy="558" r="4.4"/>
+<circle class="hole" cx="320" cy="580" r="4.4"/>
+<circle class="hole" cx="320" cy="602" r="4.4"/>
+<circle class="hole" cx="342" cy="52" r="4.4"/>
+<circle class="hole" cx="342" cy="74" r="4.4"/>
+<circle class="hole" cx="342" cy="96" r="4.4"/>
+<circle class="hole" cx="342" cy="118" r="4.4"/>
+<circle class="hole" cx="342" cy="140" r="4.4"/>
+<circle class="hole" cx="342" cy="162" r="4.4"/>
+<circle class="hole" cx="342" cy="184" r="4.4"/>
+<circle class="hole" cx="342" cy="206" r="4.4"/>
+<circle class="hole" cx="342" cy="228" r="4.4"/>
+<circle class="hole" cx="342" cy="250" r="4.4"/>
+<circle class="hole" cx="342" cy="272" r="4.4"/>
+<circle class="hole" cx="342" cy="294" r="4.4"/>
+<circle class="hole" cx="342" cy="316" r="4.4"/>
+<circle class="hole" cx="342" cy="338" r="4.4"/>
+<circle class="hole" cx="342" cy="360" r="4.4"/>
+<circle class="hole" cx="342" cy="382" r="4.4"/>
+<circle class="hole" cx="342" cy="404" r="4.4"/>
+<circle class="hole" cx="342" cy="426" r="4.4"/>
+<circle class="hole" cx="342" cy="448" r="4.4"/>
+<circle class="hole" cx="342" cy="470" r="4.4"/>
+<circle class="hole" cx="342" cy="492" r="4.4"/>
+<circle class="hole" cx="342" cy="514" r="4.4"/>
+<circle class="hole" cx="342" cy="536" r="4.4"/>
+<circle class="hole" cx="342" cy="558" r="4.4"/>
+<circle class="hole" cx="342" cy="580" r="4.4"/>
+<circle class="hole" cx="342" cy="602" r="4.4"/>
+<circle class="hole" cx="364" cy="52" r="4.4"/>
+<circle class="hole" cx="364" cy="74" r="4.4"/>
+<circle class="hole" cx="364" cy="96" r="4.4"/>
+<circle class="hole" cx="364" cy="118" r="4.4"/>
+<circle class="hole" cx="364" cy="140" r="4.4"/>
+<circle class="hole" cx="364" cy="162" r="4.4"/>
+<circle class="hole" cx="364" cy="184" r="4.4"/>
+<circle class="hole" cx="364" cy="206" r="4.4"/>
+<circle class="hole" cx="364" cy="228" r="4.4"/>
+<circle class="hole" cx="364" cy="250" r="4.4"/>
+<circle class="hole" cx="364" cy="272" r="4.4"/>
+<circle class="hole" cx="364" cy="294" r="4.4"/>
+<circle class="hole" cx="364" cy="316" r="4.4"/>
+<circle class="hole" cx="364" cy="338" r="4.4"/>
+<circle class="hole" cx="364" cy="360" r="4.4"/>
+<circle class="hole" cx="364" cy="382" r="4.4"/>
+<circle class="hole" cx="364" cy="404" r="4.4"/>
+<circle class="hole" cx="364" cy="426" r="4.4"/>
+<circle class="hole" cx="364" cy="448" r="4.4"/>
+<circle class="hole" cx="364" cy="470" r="4.4"/>
+<circle class="hole" cx="364" cy="492" r="4.4"/>
+<circle class="hole" cx="364" cy="514" r="4.4"/>
+<circle class="hole" cx="364" cy="536" r="4.4"/>
+<circle class="hole" cx="364" cy="558" r="4.4"/>
+<circle class="hole" cx="364" cy="580" r="4.4"/>
+<circle class="hole" cx="364" cy="602" r="4.4"/>
+<circle class="hole" cx="386" cy="52" r="4.4"/>
+<circle class="hole" cx="386" cy="74" r="4.4"/>
+<circle class="hole" cx="386" cy="96" r="4.4"/>
+<circle class="hole" cx="386" cy="118" r="4.4"/>
+<circle class="hole" cx="386" cy="140" r="4.4"/>
+<circle class="hole" cx="386" cy="162" r="4.4"/>
+<circle class="hole" cx="386" cy="184" r="4.4"/>
+<circle class="hole" cx="386" cy="206" r="4.4"/>
+<circle class="hole" cx="386" cy="228" r="4.4"/>
+<circle class="hole" cx="386" cy="250" r="4.4"/>
+<circle class="hole" cx="386" cy="272" r="4.4"/>
+<circle class="hole" cx="386" cy="294" r="4.4"/>
+<circle class="hole" cx="386" cy="316" r="4.4"/>
+<circle class="hole" cx="386" cy="338" r="4.4"/>
+<circle class="hole" cx="386" cy="360" r="4.4"/>
+<circle class="hole" cx="386" cy="382" r="4.4"/>
+<circle class="hole" cx="386" cy="404" r="4.4"/>
+<circle class="hole" cx="386" cy="426" r="4.4"/>
+<circle class="hole" cx="386" cy="448" r="4.4"/>
+<circle class="hole" cx="386" cy="470" r="4.4"/>
+<circle class="hole" cx="386" cy="492" r="4.4"/>
+<circle class="hole" cx="386" cy="514" r="4.4"/>
+<circle class="hole" cx="386" cy="536" r="4.4"/>
+<circle class="hole" cx="386" cy="558" r="4.4"/>
+<circle class="hole" cx="386" cy="580" r="4.4"/>
+<circle class="hole" cx="386" cy="602" r="4.4"/>
+<circle class="hole" cx="408" cy="52" r="4.4"/>
+<circle class="hole" cx="408" cy="74" r="4.4"/>
+<circle class="hole" cx="408" cy="96" r="4.4"/>
+<circle class="hole" cx="408" cy="118" r="4.4"/>
+<circle class="hole" cx="408" cy="140" r="4.4"/>
+<circle class="hole" cx="408" cy="162" r="4.4"/>
+<circle class="hole" cx="408" cy="184" r="4.4"/>
+<circle class="hole" cx="408" cy="206" r="4.4"/>
+<circle class="hole" cx="408" cy="228" r="4.4"/>
+<circle class="hole" cx="408" cy="250" r="4.4"/>
+<circle class="hole" cx="408" cy="272" r="4.4"/>
+<circle class="hole" cx="408" cy="294" r="4.4"/>
+<circle class="hole" cx="408" cy="316" r="4.4"/>
+<circle class="hole" cx="408" cy="338" r="4.4"/>
+<circle class="hole" cx="408" cy="360" r="4.4"/>
+<circle class="hole" cx="408" cy="382" r="4.4"/>
+<circle class="hole" cx="408" cy="404" r="4.4"/>
+<circle class="hole" cx="408" cy="426" r="4.4"/>
+<circle class="hole" cx="408" cy="448" r="4.4"/>
+<circle class="hole" cx="408" cy="470" r="4.4"/>
+<circle class="hole" cx="408" cy="492" r="4.4"/>
+<circle class="hole" cx="408" cy="514" r="4.4"/>
+<circle class="hole" cx="408" cy="536" r="4.4"/>
+<circle class="hole" cx="408" cy="558" r="4.4"/>
+<circle class="hole" cx="408" cy="580" r="4.4"/>
+<circle class="hole" cx="408" cy="602" r="4.4"/>
+<circle class="hole" cx="430" cy="52" r="4.4"/>
+<circle class="hole" cx="430" cy="74" r="4.4"/>
+<circle class="hole" cx="430" cy="96" r="4.4"/>
+<circle class="hole" cx="430" cy="118" r="4.4"/>
+<circle class="hole" cx="430" cy="140" r="4.4"/>
+<circle class="hole" cx="430" cy="162" r="4.4"/>
+<circle class="hole" cx="430" cy="184" r="4.4"/>
+<circle class="hole" cx="430" cy="206" r="4.4"/>
+<circle class="hole" cx="430" cy="228" r="4.4"/>
+<circle class="hole" cx="430" cy="250" r="4.4"/>
+<circle class="hole" cx="430" cy="272" r="4.4"/>
+<circle class="hole" cx="430" cy="294" r="4.4"/>
+<circle class="hole" cx="430" cy="316" r="4.4"/>
+<circle class="hole" cx="430" cy="338" r="4.4"/>
+<circle class="hole" cx="430" cy="360" r="4.4"/>
+<circle class="hole" cx="430" cy="382" r="4.4"/>
+<circle class="hole" cx="430" cy="404" r="4.4"/>
+<circle class="hole" cx="430" cy="426" r="4.4"/>
+<circle class="hole" cx="430" cy="448" r="4.4"/>
+<circle class="hole" cx="430" cy="470" r="4.4"/>
+<circle class="hole" cx="430" cy="492" r="4.4"/>
+<circle class="hole" cx="430" cy="514" r="4.4"/>
+<circle class="hole" cx="430" cy="536" r="4.4"/>
+<circle class="hole" cx="430" cy="558" r="4.4"/>
+<circle class="hole" cx="430" cy="580" r="4.4"/>
+<circle class="hole" cx="430" cy="602" r="4.4"/>
+<circle class="hole" cx="452" cy="52" r="4.4"/>
+<circle class="hole" cx="452" cy="74" r="4.4"/>
+<circle class="hole" cx="452" cy="96" r="4.4"/>
+<circle class="hole" cx="452" cy="118" r="4.4"/>
+<circle class="hole" cx="452" cy="140" r="4.4"/>
+<circle class="hole" cx="452" cy="162" r="4.4"/>
+<circle class="hole" cx="452" cy="184" r="4.4"/>
+<circle class="hole" cx="452" cy="206" r="4.4"/>
+<circle class="hole" cx="452" cy="228" r="4.4"/>
+<circle class="hole" cx="452" cy="250" r="4.4"/>
+<circle class="hole" cx="452" cy="272" r="4.4"/>
+<circle class="hole" cx="452" cy="294" r="4.4"/>
+<circle class="hole" cx="452" cy="316" r="4.4"/>
+<circle class="hole" cx="452" cy="338" r="4.4"/>
+<circle class="hole" cx="452" cy="360" r="4.4"/>
+<circle class="hole" cx="452" cy="382" r="4.4"/>
+<circle class="hole" cx="452" cy="404" r="4.4"/>
+<circle class="hole" cx="452" cy="426" r="4.4"/>
+<circle class="hole" cx="452" cy="448" r="4.4"/>
+<circle class="hole" cx="452" cy="470" r="4.4"/>
+<circle class="hole" cx="452" cy="492" r="4.4"/>
+<circle class="hole" cx="452" cy="514" r="4.4"/>
+<circle class="hole" cx="452" cy="536" r="4.4"/>
+<circle class="hole" cx="452" cy="558" r="4.4"/>
+<circle class="hole" cx="452" cy="580" r="4.4"/>
+<circle class="hole" cx="452" cy="602" r="4.4"/>
+<circle class="hole" cx="474" cy="52" r="4.4"/>
+<circle class="hole" cx="474" cy="74" r="4.4"/>
+<circle class="hole" cx="474" cy="96" r="4.4"/>
+<circle class="hole" cx="474" cy="118" r="4.4"/>
+<circle class="hole" cx="474" cy="140" r="4.4"/>
+<circle class="hole" cx="474" cy="162" r="4.4"/>
+<circle class="hole" cx="474" cy="184" r="4.4"/>
+<circle class="hole" cx="474" cy="206" r="4.4"/>
+<circle class="hole" cx="474" cy="228" r="4.4"/>
+<circle class="hole" cx="474" cy="250" r="4.4"/>
+<circle class="hole" cx="474" cy="272" r="4.4"/>
+<circle class="hole" cx="474" cy="294" r="4.4"/>
+<circle class="hole" cx="474" cy="316" r="4.4"/>
+<circle class="hole" cx="474" cy="338" r="4.4"/>
+<circle class="hole" cx="474" cy="360" r="4.4"/>
+<circle class="hole" cx="474" cy="382" r="4.4"/>
+<circle class="hole" cx="474" cy="404" r="4.4"/>
+<circle class="hole" cx="474" cy="426" r="4.4"/>
+<circle class="hole" cx="474" cy="448" r="4.4"/>
+<circle class="hole" cx="474" cy="470" r="4.4"/>
+<circle class="hole" cx="474" cy="492" r="4.4"/>
+<circle class="hole" cx="474" cy="514" r="4.4"/>
+<circle class="hole" cx="474" cy="536" r="4.4"/>
+<circle class="hole" cx="474" cy="558" r="4.4"/>
+<circle class="hole" cx="474" cy="580" r="4.4"/>
+<circle class="hole" cx="474" cy="602" r="4.4"/>
+<circle class="hole" cx="496" cy="52" r="4.4"/>
+<circle class="hole" cx="496" cy="74" r="4.4"/>
+<circle class="hole" cx="496" cy="96" r="4.4"/>
+<circle class="hole" cx="496" cy="118" r="4.4"/>
+<circle class="hole" cx="496" cy="140" r="4.4"/>
+<circle class="hole" cx="496" cy="162" r="4.4"/>
+<circle class="hole" cx="496" cy="184" r="4.4"/>
+<circle class="hole" cx="496" cy="206" r="4.4"/>
+<circle class="hole" cx="496" cy="228" r="4.4"/>
+<circle class="hole" cx="496" cy="250" r="4.4"/>
+<circle class="hole" cx="496" cy="272" r="4.4"/>
+<circle class="hole" cx="496" cy="294" r="4.4"/>
+<circle class="hole" cx="496" cy="316" r="4.4"/>
+<circle class="hole" cx="496" cy="338" r="4.4"/>
+<circle class="hole" cx="496" cy="360" r="4.4"/>
+<circle class="hole" cx="496" cy="382" r="4.4"/>
+<circle class="hole" cx="496" cy="404" r="4.4"/>
+<circle class="hole" cx="496" cy="426" r="4.4"/>
+<circle class="hole" cx="496" cy="448" r="4.4"/>
+<circle class="hole" cx="496" cy="470" r="4.4"/>
+<circle class="hole" cx="496" cy="492" r="4.4"/>
+<circle class="hole" cx="496" cy="514" r="4.4"/>
+<circle class="hole" cx="496" cy="536" r="4.4"/>
+<circle class="hole" cx="496" cy="558" r="4.4"/>
+<circle class="hole" cx="496" cy="580" r="4.4"/>
+<circle class="hole" cx="496" cy="602" r="4.4"/>
+<circle class="hole" cx="518" cy="52" r="4.4"/>
+<circle class="hole" cx="518" cy="74" r="4.4"/>
+<circle class="hole" cx="518" cy="96" r="4.4"/>
+<circle class="hole" cx="518" cy="118" r="4.4"/>
+<circle class="hole" cx="518" cy="140" r="4.4"/>
+<circle class="hole" cx="518" cy="162" r="4.4"/>
+<circle class="hole" cx="518" cy="184" r="4.4"/>
+<circle class="hole" cx="518" cy="206" r="4.4"/>
+<circle class="hole" cx="518" cy="228" r="4.4"/>
+<circle class="hole" cx="518" cy="250" r="4.4"/>
+<circle class="hole" cx="518" cy="272" r="4.4"/>
+<circle class="hole" cx="518" cy="294" r="4.4"/>
+<circle class="hole" cx="518" cy="316" r="4.4"/>
+<circle class="hole" cx="518" cy="338" r="4.4"/>
+<circle class="hole" cx="518" cy="360" r="4.4"/>
+<circle class="hole" cx="518" cy="382" r="4.4"/>
+<circle class="hole" cx="518" cy="404" r="4.4"/>
+<circle class="hole" cx="518" cy="426" r="4.4"/>
+<circle class="hole" cx="518" cy="448" r="4.4"/>
+<circle class="hole" cx="518" cy="470" r="4.4"/>
+<circle class="hole" cx="518" cy="492" r="4.4"/>
+<circle class="hole" cx="518" cy="514" r="4.4"/>
+<circle class="hole" cx="518" cy="536" r="4.4"/>
+<circle class="hole" cx="518" cy="558" r="4.4"/>
+<circle class="hole" cx="518" cy="580" r="4.4"/>
+<circle class="hole" cx="518" cy="602" r="4.4"/>
+<circle class="hole" cx="540" cy="52" r="4.4"/>
+<circle class="hole" cx="540" cy="74" r="4.4"/>
+<circle class="hole" cx="540" cy="96" r="4.4"/>
+<circle class="hole" cx="540" cy="118" r="4.4"/>
+<circle class="hole" cx="540" cy="140" r="4.4"/>
+<circle class="hole" cx="540" cy="162" r="4.4"/>
+<circle class="hole" cx="540" cy="184" r="4.4"/>
+<circle class="hole" cx="540" cy="206" r="4.4"/>
+<circle class="hole" cx="540" cy="228" r="4.4"/>
+<circle class="hole" cx="540" cy="250" r="4.4"/>
+<circle class="hole" cx="540" cy="272" r="4.4"/>
+<circle class="hole" cx="540" cy="294" r="4.4"/>
+<circle class="hole" cx="540" cy="316" r="4.4"/>
+<circle class="hole" cx="540" cy="338" r="4.4"/>
+<circle class="hole" cx="540" cy="360" r="4.4"/>
+<circle class="hole" cx="540" cy="382" r="4.4"/>
+<circle class="hole" cx="540" cy="404" r="4.4"/>
+<circle class="hole" cx="540" cy="426" r="4.4"/>
+<circle class="hole" cx="540" cy="448" r="4.4"/>
+<circle class="hole" cx="540" cy="470" r="4.4"/>
+<circle class="hole" cx="540" cy="492" r="4.4"/>
+<circle class="hole" cx="540" cy="514" r="4.4"/>
+<circle class="hole" cx="540" cy="536" r="4.4"/>
+<circle class="hole" cx="540" cy="558" r="4.4"/>
+<circle class="hole" cx="540" cy="580" r="4.4"/>
+<circle class="hole" cx="540" cy="602" r="4.4"/>
+<circle class="hole" cx="562" cy="52" r="4.4"/>
+<circle class="hole" cx="562" cy="74" r="4.4"/>
+<circle class="hole" cx="562" cy="96" r="4.4"/>
+<circle class="hole" cx="562" cy="118" r="4.4"/>
+<circle class="hole" cx="562" cy="140" r="4.4"/>
+<circle class="hole" cx="562" cy="162" r="4.4"/>
+<circle class="hole" cx="562" cy="184" r="4.4"/>
+<circle class="hole" cx="562" cy="206" r="4.4"/>
+<circle class="hole" cx="562" cy="228" r="4.4"/>
+<circle class="hole" cx="562" cy="250" r="4.4"/>
+<circle class="hole" cx="562" cy="272" r="4.4"/>
+<circle class="hole" cx="562" cy="294" r="4.4"/>
+<circle class="hole" cx="562" cy="316" r="4.4"/>
+<circle class="hole" cx="562" cy="338" r="4.4"/>
+<circle class="hole" cx="562" cy="360" r="4.4"/>
+<circle class="hole" cx="562" cy="382" r="4.4"/>
+<circle class="hole" cx="562" cy="404" r="4.4"/>
+<circle class="hole" cx="562" cy="426" r="4.4"/>
+<circle class="hole" cx="562" cy="448" r="4.4"/>
+<circle class="hole" cx="562" cy="470" r="4.4"/>
+<circle class="hole" cx="562" cy="492" r="4.4"/>
+<circle class="hole" cx="562" cy="514" r="4.4"/>
+<circle class="hole" cx="562" cy="536" r="4.4"/>
+<circle class="hole" cx="562" cy="558" r="4.4"/>
+<circle class="hole" cx="562" cy="580" r="4.4"/>
+<circle class="hole" cx="562" cy="602" r="4.4"/>
+<circle class="hole" cx="584" cy="52" r="4.4"/>
+<circle class="hole" cx="584" cy="74" r="4.4"/>
+<circle class="hole" cx="584" cy="96" r="4.4"/>
+<circle class="hole" cx="584" cy="118" r="4.4"/>
+<circle class="hole" cx="584" cy="140" r="4.4"/>
+<circle class="hole" cx="584" cy="162" r="4.4"/>
+<circle class="hole" cx="584" cy="184" r="4.4"/>
+<circle class="hole" cx="584" cy="206" r="4.4"/>
+<circle class="hole" cx="584" cy="228" r="4.4"/>
+<circle class="hole" cx="584" cy="250" r="4.4"/>
+<circle class="hole" cx="584" cy="272" r="4.4"/>
+<circle class="hole" cx="584" cy="294" r="4.4"/>
+<circle class="hole" cx="584" cy="316" r="4.4"/>
+<circle class="hole" cx="584" cy="338" r="4.4"/>
+<circle class="hole" cx="584" cy="360" r="4.4"/>
+<circle class="hole" cx="584" cy="382" r="4.4"/>
+<circle class="hole" cx="584" cy="404" r="4.4"/>
+<circle class="hole" cx="584" cy="426" r="4.4"/>
+<circle class="hole" cx="584" cy="448" r="4.4"/>
+<circle class="hole" cx="584" cy="470" r="4.4"/>
+<circle class="hole" cx="584" cy="492" r="4.4"/>
+<circle class="hole" cx="584" cy="514" r="4.4"/>
+<circle class="hole" cx="584" cy="536" r="4.4"/>
+<circle class="hole" cx="584" cy="558" r="4.4"/>
+<circle class="hole" cx="584" cy="580" r="4.4"/>
+<circle class="hole" cx="584" cy="602" r="4.4"/>
+<circle class="hole" cx="606" cy="52" r="4.4"/>
+<circle class="hole" cx="606" cy="74" r="4.4"/>
+<circle class="hole" cx="606" cy="96" r="4.4"/>
+<circle class="hole" cx="606" cy="118" r="4.4"/>
+<circle class="hole" cx="606" cy="140" r="4.4"/>
+<circle class="hole" cx="606" cy="162" r="4.4"/>
+<circle class="hole" cx="606" cy="184" r="4.4"/>
+<circle class="hole" cx="606" cy="206" r="4.4"/>
+<circle class="hole" cx="606" cy="228" r="4.4"/>
+<circle class="hole" cx="606" cy="250" r="4.4"/>
+<circle class="hole" cx="606" cy="272" r="4.4"/>
+<circle class="hole" cx="606" cy="294" r="4.4"/>
+<circle class="hole" cx="606" cy="316" r="4.4"/>
+<circle class="hole" cx="606" cy="338" r="4.4"/>
+<circle class="hole" cx="606" cy="360" r="4.4"/>
+<circle class="hole" cx="606" cy="382" r="4.4"/>
+<circle class="hole" cx="606" cy="404" r="4.4"/>
+<circle class="hole" cx="606" cy="426" r="4.4"/>
+<circle class="hole" cx="606" cy="448" r="4.4"/>
+<circle class="hole" cx="606" cy="470" r="4.4"/>
+<circle class="hole" cx="606" cy="492" r="4.4"/>
+<circle class="hole" cx="606" cy="514" r="4.4"/>
+<circle class="hole" cx="606" cy="536" r="4.4"/>
+<circle class="hole" cx="606" cy="558" r="4.4"/>
+<circle class="hole" cx="606" cy="580" r="4.4"/>
+<circle class="hole" cx="606" cy="602" r="4.4"/>
+<circle class="hole" cx="628" cy="52" r="4.4"/>
+<circle class="hole" cx="628" cy="74" r="4.4"/>
+<circle class="hole" cx="628" cy="96" r="4.4"/>
+<circle class="hole" cx="628" cy="118" r="4.4"/>
+<circle class="hole" cx="628" cy="140" r="4.4"/>
+<circle class="hole" cx="628" cy="162" r="4.4"/>
+<circle class="hole" cx="628" cy="184" r="4.4"/>
+<circle class="hole" cx="628" cy="206" r="4.4"/>
+<circle class="hole" cx="628" cy="228" r="4.4"/>
+<circle class="hole" cx="628" cy="250" r="4.4"/>
+<circle class="hole" cx="628" cy="272" r="4.4"/>
+<circle class="hole" cx="628" cy="294" r="4.4"/>
+<circle class="hole" cx="628" cy="316" r="4.4"/>
+<circle class="hole" cx="628" cy="338" r="4.4"/>
+<circle class="hole" cx="628" cy="360" r="4.4"/>
+<circle class="hole" cx="628" cy="382" r="4.4"/>
+<circle class="hole" cx="628" cy="404" r="4.4"/>
+<circle class="hole" cx="628" cy="426" r="4.4"/>
+<circle class="hole" cx="628" cy="448" r="4.4"/>
+<circle class="hole" cx="628" cy="470" r="4.4"/>
+<circle class="hole" cx="628" cy="492" r="4.4"/>
+<circle class="hole" cx="628" cy="514" r="4.4"/>
+<circle class="hole" cx="628" cy="536" r="4.4"/>
+<circle class="hole" cx="628" cy="558" r="4.4"/>
+<circle class="hole" cx="628" cy="580" r="4.4"/>
+<circle class="hole" cx="628" cy="602" r="4.4"/>
+<circle class="hole" cx="650" cy="52" r="4.4"/>
+<circle class="hole" cx="650" cy="74" r="4.4"/>
+<circle class="hole" cx="650" cy="96" r="4.4"/>
+<circle class="hole" cx="650" cy="118" r="4.4"/>
+<circle class="hole" cx="650" cy="140" r="4.4"/>
+<circle class="hole" cx="650" cy="162" r="4.4"/>
+<circle class="hole" cx="650" cy="184" r="4.4"/>
+<circle class="hole" cx="650" cy="206" r="4.4"/>
+<circle class="hole" cx="650" cy="228" r="4.4"/>
+<circle class="hole" cx="650" cy="250" r="4.4"/>
+<circle class="hole" cx="650" cy="272" r="4.4"/>
+<circle class="hole" cx="650" cy="294" r="4.4"/>
+<circle class="hole" cx="650" cy="316" r="4.4"/>
+<circle class="hole" cx="650" cy="338" r="4.4"/>
+<circle class="hole" cx="650" cy="360" r="4.4"/>
+<circle class="hole" cx="650" cy="382" r="4.4"/>
+<circle class="hole" cx="650" cy="404" r="4.4"/>
+<circle class="hole" cx="650" cy="426" r="4.4"/>
+<circle class="hole" cx="650" cy="448" r="4.4"/>
+<circle class="hole" cx="650" cy="470" r="4.4"/>
+<circle class="hole" cx="650" cy="492" r="4.4"/>
+<circle class="hole" cx="650" cy="514" r="4.4"/>
+<circle class="hole" cx="650" cy="536" r="4.4"/>
+<circle class="hole" cx="650" cy="558" r="4.4"/>
+<circle class="hole" cx="650" cy="580" r="4.4"/>
+<circle class="hole" cx="650" cy="602" r="4.4"/>
+<circle class="hole" cx="672" cy="52" r="4.4"/>
+<circle class="hole" cx="672" cy="74" r="4.4"/>
+<circle class="hole" cx="672" cy="96" r="4.4"/>
+<circle class="hole" cx="672" cy="118" r="4.4"/>
+<circle class="hole" cx="672" cy="140" r="4.4"/>
+<circle class="hole" cx="672" cy="162" r="4.4"/>
+<circle class="hole" cx="672" cy="184" r="4.4"/>
+<circle class="hole" cx="672" cy="206" r="4.4"/>
+<circle class="hole" cx="672" cy="228" r="4.4"/>
+<circle class="hole" cx="672" cy="250" r="4.4"/>
+<circle class="hole" cx="672" cy="272" r="4.4"/>
+<circle class="hole" cx="672" cy="294" r="4.4"/>
+<circle class="hole" cx="672" cy="316" r="4.4"/>
+<circle class="hole" cx="672" cy="338" r="4.4"/>
+<circle class="hole" cx="672" cy="360" r="4.4"/>
+<circle class="hole" cx="672" cy="382" r="4.4"/>
+<circle class="hole" cx="672" cy="404" r="4.4"/>
+<circle class="hole" cx="672" cy="426" r="4.4"/>
+<circle class="hole" cx="672" cy="448" r="4.4"/>
+<circle class="hole" cx="672" cy="470" r="4.4"/>
+<circle class="hole" cx="672" cy="492" r="4.4"/>
+<circle class="hole" cx="672" cy="514" r="4.4"/>
+<circle class="hole" cx="672" cy="536" r="4.4"/>
+<circle class="hole" cx="672" cy="558" r="4.4"/>
+<circle class="hole" cx="672" cy="580" r="4.4"/>
+<circle class="hole" cx="672" cy="602" r="4.4"/>
+<g class="ghost">
+<path class="bare" d="M276.0,272.0 L276.0,294.0 L276.0,316.0" style=""/>
+<path class="bare" d="M298.0,272.0 L298.0,294.0 L298.0,316.0" style=""/>
+<path class="bare" d="M320.0,272.0 L320.0,294.0 L320.0,316.0" style=""/>
+<path class="bare" d="M254.0,272.0 L254.0,250.0 L254.0,228.0 L254.0,206.0 L254.0,184.0 L254.0,162.0 L254.0,140.0 L254.0,118.0 L254.0,96.0 L254.0,74.0 L254.0,52.0 L254.0,30.0" style=""/>
+<path class="bare" d="M496.0,52.0 L496.0,30.0" style=""/>
+<path class="bare" d="M474.0,52.0 L474.0,74.0 L474.0,96.0 L474.0,118.0 L474.0,140.0 L474.0,162.0 L474.0,184.0 L474.0,206.0 L474.0,228.0 L474.0,250.0 L474.0,272.0 L474.0,294.0" style=""/>
+<path class="bare" d="M386.0,448.0 L386.0,470.0 L386.0,492.0 L386.0,514.0 L386.0,536.0 L386.0,558.0 L386.0,580.0 L386.0,602.0 L386.0,624.0" style=""/>
+<path class="bare" d="M628.0,338.0 L628.0,360.0 L650.0,360.0 L672.0,360.0" style=""/>
+<path class="bare" d="M628.0,426.0 L628.0,404.0 L650.0,404.0 L672.0,404.0" style=""/>
+<path class="bare" d="M628.0,514.0 L650.0,514.0 L672.0,514.0" style=""/>
+<path class="bare" d="M628.0,558.0 L650.0,558.0 L672.0,558.0 L672.0,580.0 L672.0,602.0 L672.0,624.0" style=""/>
+<path class="under" d="M210.0,316.0 L210.0,349.0 L518.0,349.0 L518.0,294.0" style=""/>
+<path class="ins" d="M210.0,316.0 L210.0,349.0 L518.0,349.0 L518.0,294.0" style="stroke:var(--n-d7)"/>
+<path class="under" d="M342.0,316.0 L355.2,301.7 L474.0,301.7 L474.0,294.0" style=""/>
+<path class="ins" d="M342.0,316.0 L355.2,301.7 L474.0,301.7 L474.0,294.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M342.0,448.0 L342.0,432.6 L425.6,432.6 L425.6,30.0" style=""/>
+<path class="ins" d="M342.0,448.0 L342.0,432.6 L425.6,432.6 L425.6,30.0" style="stroke:var(--n-5v)"/>
+<path class="under" d="M518.0,52.0 L518.0,78.4 L441.0,78.4 L441.0,412.8 L276.0,412.8 L276.0,448.0" style=""/>
+<path class="ins" d="M518.0,52.0 L518.0,78.4 L441.0,78.4 L441.0,412.8 L276.0,412.8 L276.0,448.0" style="stroke:var(--n-scl)"/>
+<path class="under" d="M540.0,52.0 L540.0,91.6 L454.2,91.6 L454.2,395.2 L254.0,395.2 L254.0,448.0" style=""/>
+<path class="ins" d="M540.0,52.0 L540.0,91.6 L454.2,91.6 L454.2,395.2 L254.0,395.2 L254.0,448.0" style="stroke:var(--n-sda)"/>
+<path class="under" d="M100.0,492.0 L100.0,475.5 L254.0,475.5 L254.0,448.0" style=""/>
+<path class="ins" d="M100.0,492.0 L100.0,475.5 L254.0,475.5 L254.0,448.0" style="stroke:var(--n-sda)"/>
+<path class="under" d="M122.0,492.0 L122.0,481.0 L276.0,481.0 L276.0,448.0" style=""/>
+<path class="ins" d="M122.0,492.0 L122.0,481.0 L276.0,481.0 L276.0,448.0" style="stroke:var(--n-scl)"/>
+<path class="under" d="M166.0,492.0 L166.0,486.5 L342.0,486.5 L342.0,448.0" style=""/>
+<path class="ins" d="M166.0,492.0 L166.0,486.5 L342.0,486.5 L342.0,448.0" style="stroke:var(--n-5v)"/>
+<path class="under" d="M144.0,492.0 L144.0,514.0 L386.0,514.0" style=""/>
+<path class="ins" d="M144.0,492.0 L144.0,514.0 L386.0,514.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M408.0,448.0 L408.0,496.4 L614.8,496.4 L628.0,514.0" style=""/>
+<path class="ins" d="M408.0,448.0 L408.0,496.4 L614.8,496.4 L628.0,514.0" style="stroke:var(--n-12v)"/>
+<path class="under" d="M254.0,316.0 L254.0,305.0 L144.0,305.0 L144.0,250.0" style=""/>
+<path class="ins" d="M254.0,316.0 L254.0,305.0 L144.0,305.0 L144.0,250.0" style="stroke:var(--n-sig)"/>
+<path class="under" d="M232.0,272.0 L188.0,272.0 L188.0,184.0 L100.0,184.0 L100.0,206.0" style=""/>
+<path class="ins" d="M232.0,272.0 L188.0,272.0 L188.0,184.0 L100.0,184.0 L100.0,206.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M56.0,624.0 L56.0,206.0 L100.0,206.0" style=""/>
+<path class="ins" d="M56.0,624.0 L56.0,206.0 L100.0,206.0" style="stroke:var(--n-gnd)"/>
+</g>
+<rect class="part" x="62.6" y="301.7" width="360.79999999999995" height="160.59999999999997" rx="3" />
+<rect class="part usb" x="43.9" y="346.8" width="47.300000000000004" height="70.40000000000003" rx="3" />
+<text class="plbl" x="251.8" y="375.4" text-anchor="middle">Arduino Nano</text>
+<text class="plbl sm" x="251.8" y="399.6" text-anchor="middle">USB faces the left edge</text>
+<text class="plbl sm" x="67.0" y="388.6" text-anchor="middle">USB</text>
+<rect class="part" x="193.5" y="57.5" width="165.0" height="225.5" rx="3" />
+<circle class="part knob" cx="276" cy="144.4" r="57.2"/>
+<text class="plbl" x="276" y="151.0" text-anchor="middle">KY-040 knob</text>
+<text class="plbl sm" x="276" y="241.2" text-anchor="middle">pins down, knob up</text>
+<rect class="part" x="90.1" y="196.1" width="63.80000000000001" height="63.79999999999998" rx="3" />
+<circle class="part knob" cx="122" cy="228" r="19.8"/>
+<text class="plbl sm" x="122" y="175.2" text-anchor="middle">Back</text>
+<rect class="part" x="388.20000000000005" y="42.1" width="237.5999999999999" height="239.79999999999998" rx="3" />
+<rect class="part screen" x="399.20000000000005" y="87.2" width="215.5999999999999" height="154.0" rx="3" />
+<text class="plbl" x="507.0" y="170.8" text-anchor="middle">0.96&quot; OLED</text>
+<text class="plbl sm" x="507.0" y="195.0" text-anchor="middle">header along the top</text>
+<rect class="part" x="75.8" y="482.1" width="114.39999999999999" height="110.0" rx="3" />
+<text class="plbl sm" x="133.0" y="544.8" text-anchor="middle">AHT20+BMP280</text>
+<text class="plbl sm" x="133.0" y="566.8" text-anchor="middle">header on top</text>
+<text class="plbl sm" x="133.0" y="584.4" text-anchor="middle">(upside down)</text>
+<rect class="part mos" x="446.5" y="308.3" width="147.39999999999998" height="294.8" rx="3" />
+<rect class="part tb" x="478.4" y="312.7" width="61.60000000000002" height="25.30000000000001" rx="3" />
+<text class="plbl" x="520.2" y="417.20000000000005" text-anchor="middle">D4184 MOSFET</text>
+<text class="plbl sm" x="520.2" y="439.20000000000005" text-anchor="middle">module, taped</text>
+<text class="plbl sm" x="520.2" y="459.0" text-anchor="middle">flat, terminal up</text>
+<text class="plbl xs" x="520.2" y="353.40000000000003" text-anchor="middle">TRIG</text>
+<text class="plbl xs" x="493.79999999999995" y="353.40000000000003" text-anchor="middle">GND</text>
+<circle class="part pad" cx="465.20000000000005" cy="540.4" r="8.36"/>
+<text class="plbl xs" x="490.5" y="547.0" text-anchor="middle">VIN−</text>
+<circle class="part pad" cx="465.20000000000005" cy="582.2" r="8.36"/>
+<text class="plbl xs" x="490.5" y="588.8000000000001" text-anchor="middle">VIN+</text>
+<circle class="part pad" cx="575.2" cy="540.4" r="8.36"/>
+<text class="plbl xs" x="549.9000000000001" y="547.0" text-anchor="middle">OUT−</text>
+<circle class="part pad" cx="575.2" cy="582.2" r="8.36"/>
+<text class="plbl xs" x="549.9000000000001" y="588.8000000000001" text-anchor="middle">OUT+</text>
+<rect class="part tb" x="650.0" y="338" width="53.89999999999998" height="88" rx="3" />
+<circle class="part screw" cx="685.2" cy="360" r="9.24"/>
+<circle class="part screw" cx="685.2" cy="404" r="9.24"/>
+<text class="plbl xs" x="678.6" y="334" text-anchor="middle">VALVE</text>
+<rect class="part tb" x="650.0" y="492" width="53.89999999999998" height="88" rx="3" />
+<circle class="part screw" cx="685.2" cy="514" r="9.24"/>
+<circle class="part screw" cx="685.2" cy="558" r="9.24"/>
+<text class="plbl xs" x="678.6" y="488" text-anchor="middle">12 V IN</text>
+<circle class="part diode" cx="628" cy="360" r="9.9"/>
+<circle class="stripe" cx="628" cy="360" r="9.9"/>
+<text class="plbl xs" x="628" y="323.7" text-anchor="middle">diode</text>
+<path class="under" d="M520.2,324.8 L518.0,294.0" style=""/>
+<path class="fly" d="M520.2,324.8 L518.0,294.0" style="stroke:var(--n-d7)"/>
+<path class="under" d="M493.8,324.8 L474.0,294.0" style=""/>
+<path class="fly" d="M493.8,324.8 L474.0,294.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M465.2,582.2 L465.2,615.2 L619.2,615.2 L628.0,514.0" style=""/>
+<path class="fly" d="M465.2,582.2 L465.2,615.2 L619.2,615.2 L628.0,514.0" style="stroke:var(--n-12v)"/>
+<path class="under" d="M465.2,540.4 L452.0,540.4 L452.0,609.7 L612.6,609.7 L628.0,558.0" style=""/>
+<path class="fly" d="M465.2,540.4 L452.0,540.4 L452.0,609.7 L612.6,609.7 L628.0,558.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M575.2,582.2 L610.4,582.2 L610.4,338.0 L628.0,338.0" style=""/>
+<path class="fly" d="M575.2,582.2 L610.4,582.2 L610.4,338.0 L628.0,338.0" style="stroke:var(--n-valve)"/>
+<path class="under" d="M575.2,540.4 L603.8,540.4 L603.8,426.0 L628.0,426.0" style=""/>
+<path class="fly" d="M575.2,540.4 L603.8,540.4 L603.8,426.0 L628.0,426.0" style="stroke:var(--n-valve)"/>
+<circle class="pin" cx="100" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D12 · M3</title></circle>
+<circle class="pin" cx="122" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D11 · M4</title></circle>
+<circle class="pin" cx="144" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D10 · M5</title></circle>
+<circle class="pin" cx="166" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D9 · M6</title></circle>
+<circle class="pin" cx="188" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D8 · M7</title></circle>
+<circle class="pin" cx="210" cy="316" r="6.6" style="fill:var(--n-d7)"><title>Nano D7 · M8</title></circle>
+<circle class="pin" cx="232" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D6 · M9</title></circle>
+<circle class="pin" cx="254" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D5 · M10</title></circle>
+<circle class="pin" cx="276" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D4 · M11</title></circle>
+<circle class="pin" cx="298" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D3 · M12</title></circle>
+<circle class="pin" cx="320" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D2 · M13</title></circle>
+<circle class="pin" cx="342" cy="316" r="6.6" style="fill:var(--n-gnd)"><title>Nano GND (top row) · M14</title></circle>
+<circle class="pin" cx="364" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano RST (top row) · M15</title></circle>
+<circle class="pin" cx="386" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano RX0 · M16</title></circle>
+<circle class="pin" cx="408" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano TX1 · M17</title></circle>
+<circle class="pin" cx="100" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano D13 · S3</title></circle>
+<circle class="pin" cx="122" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano 3V3 · S4</title></circle>
+<circle class="pin" cx="144" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano REF · S5</title></circle>
+<circle class="pin" cx="166" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A0 · S6</title></circle>
+<circle class="pin" cx="188" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A1 · S7</title></circle>
+<circle class="pin" cx="210" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A2 · S8</title></circle>
+<circle class="pin" cx="232" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A3 · S9</title></circle>
+<circle class="pin" cx="254" cy="448" r="6.6" style="fill:var(--n-sda)"><title>Nano A4 · S10</title></circle>
+<circle class="pin" cx="276" cy="448" r="6.6" style="fill:var(--n-scl)"><title>Nano A5 · S11</title></circle>
+<circle class="pin" cx="298" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A6 · S12</title></circle>
+<circle class="pin" cx="320" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A7 · S13</title></circle>
+<circle class="pin" cx="342" cy="448" r="6.6" style="fill:var(--n-5v)"><title>Nano 5V · S14</title></circle>
+<circle class="pin" cx="364" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano RST (bottom row) · S15</title></circle>
+<circle class="pin" cx="386" cy="448" r="6.6" style="fill:var(--n-gnd)"><title>Nano GND (bottom row) · S16</title></circle>
+<circle class="pin" cx="408" cy="448" r="6.6" style="fill:var(--n-12v)"><title>Nano VIN · S17</title></circle>
+<circle class="pin" cx="232" cy="272" r="6.6" style="fill:var(--n-gnd)"><title>Knob GND · K9</title></circle>
+<circle class="pin" cx="254" cy="272" r="6.6" style="fill:var(--n-5v)"><title>Knob + · K10</title></circle>
+<circle class="pin" cx="276" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob SW · K11</title></circle>
+<circle class="pin" cx="298" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob DT · K12</title></circle>
+<circle class="pin" cx="320" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob CLK · K13</title></circle>
+<circle class="pin" cx="100" cy="206" r="6.6" style="fill:var(--n-gnd)"><title>Button leg (GND) · H3</title></circle>
+<circle class="pin" cx="144" cy="250" r="6.6" style="fill:var(--n-sig)"><title>Button leg (D5) · J5</title></circle>
+<circle class="pin" cx="144" cy="206" r="6.6" style="fill:var(--muted)"><title>Button leg (unused) · H5</title></circle>
+<circle class="pin" cx="100" cy="250" r="6.6" style="fill:var(--muted)"><title>Button leg (unused)  · J3</title></circle>
+<circle class="pin" cx="474" cy="52" r="6.6" style="fill:var(--n-gnd)"><title>OLED GND · A20</title></circle>
+<circle class="pin" cx="496" cy="52" r="6.6" style="fill:var(--n-5v)"><title>OLED VCC · A21</title></circle>
+<circle class="pin" cx="518" cy="52" r="6.6" style="fill:var(--n-scl)"><title>OLED SCL · A22</title></circle>
+<circle class="pin" cx="540" cy="52" r="6.6" style="fill:var(--n-sda)"><title>OLED SDA · A23</title></circle>
+<circle class="pin" cx="100" cy="492" r="6.6" style="fill:var(--n-sda)"><title>Sensor SDA · U3</title></circle>
+<circle class="pin" cx="122" cy="492" r="6.6" style="fill:var(--n-scl)"><title>Sensor SCL · U4</title></circle>
+<circle class="pin" cx="144" cy="492" r="6.6" style="fill:var(--n-gnd)"><title>Sensor GND · U5</title></circle>
+<circle class="pin" cx="166" cy="492" r="6.6" style="fill:var(--n-5v)"><title>Sensor VIN · U6</title></circle>
+<circle class="pin" cx="672" cy="360" r="6.6" style="fill:var(--n-valve)"><title>Valve terminal + · O29</title></circle>
+<circle class="pin" cx="672" cy="404" r="6.6" style="fill:var(--n-valve)"><title>Valve terminal − · Q29</title></circle>
+<circle class="pin" cx="672" cy="514" r="6.6" style="fill:var(--n-12v)"><title>Power terminal +12 V · V29</title></circle>
+<circle class="pin" cx="672" cy="558" r="6.6" style="fill:var(--n-gnd)"><title>Power terminal GND · X29</title></circle>
+<circle class="pin" cx="628" cy="360" r="6.6" style="fill:var(--n-valve)"><title>Diode stripe end · O27</title></circle>
+<circle class="pin" cx="628" cy="404" r="6.6" style="fill:var(--n-valve)"><title>Diode plain end · Q27</title></circle>
+<circle class="pin" cx="518" cy="294" r="6.6" style="fill:var(--n-d7)"><title>MOSFET TRIG wire · L22</title></circle>
+<circle class="pin" cx="474" cy="294" r="6.6" style="fill:var(--n-gnd)"><title>MOSFET GND wire · L20</title></circle>
+<circle class="pin" cx="628" cy="514" r="6.6" style="fill:var(--n-12v)"><title>MOSFET VIN+ wire · V27</title></circle>
+<circle class="pin" cx="628" cy="558" r="6.6" style="fill:var(--n-gnd)"><title>MOSFET VIN− wire · X27</title></circle>
+<circle class="pin" cx="628" cy="338" r="6.6" style="fill:var(--n-valve)"><title>MOSFET OUT+ wire · N27</title></circle>
+<circle class="pin" cx="628" cy="426" r="6.6" style="fill:var(--n-valve)"><title>MOSFET OUT− wire · R27</title></circle>
+<text class="pinlbl" x="210" y="336.9" text-anchor="middle">D7</text>
+<text class="pinlbl" x="254" y="336.9" text-anchor="middle">D5</text>
+<text class="pinlbl" x="276" y="336.9" text-anchor="middle">D4</text>
+<text class="pinlbl" x="298" y="336.9" text-anchor="middle">D3</text>
+<text class="pinlbl" x="320" y="336.9" text-anchor="middle">D2</text>
+<text class="pinlbl" x="342" y="336.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="254" y="435.9" text-anchor="middle">A4</text>
+<text class="pinlbl" x="276" y="435.9" text-anchor="middle">A5</text>
+<text class="pinlbl" x="342" y="435.9" text-anchor="middle">5V</text>
+<text class="pinlbl" x="386" y="435.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="408" y="435.9" text-anchor="middle">VIN</text>
+<text class="pinlbl" x="232" y="292.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="254" y="292.9" text-anchor="middle">+</text>
+<text class="pinlbl" x="276" y="292.9" text-anchor="middle">SW</text>
+<text class="pinlbl" x="298" y="292.9" text-anchor="middle">DT</text>
+<text class="pinlbl" x="320" y="292.9" text-anchor="middle">CLK</text>
+<text class="pinlbl" x="474" y="72.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="496" y="72.9" text-anchor="middle">VCC</text>
+<text class="pinlbl" x="518" y="72.9" text-anchor="middle">SCL</text>
+<text class="pinlbl" x="540" y="72.9" text-anchor="middle">SDA</text>
+<text class="pinlbl" x="100" y="479.9" text-anchor="middle">SDA</text>
+<text class="pinlbl" x="122" y="479.9" text-anchor="middle">SCL</text>
+<text class="pinlbl" x="144" y="479.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="166" y="479.9" text-anchor="middle">VIN</text>
+<text class="pinlbl" x="713.8" y="365.5" text-anchor="start">+</text>
+<text class="pinlbl" x="713.8" y="409.5" text-anchor="start">−</text>
+<text class="pinlbl" x="713.8" y="519.5" text-anchor="start">+12</text>
+<text class="pinlbl" x="713.8" y="563.5" text-anchor="start">−</text>
+</svg></div>
+    <div class="scroll" id="view-back" hidden><svg viewBox="0 0 747 650" role="img" aria-label="Perfboard back view">
+<rect class="pcb" x="41.7" y="16.8" width="644.6" height="620.4" rx="6"/>
+<rect class="rail" x="47.2" y="22.96" width="633.6" height="14.08" rx="7.04" style="stroke:var(--n-5v)"/>
+<text class="raillbl" x="364.0" y="33.5" text-anchor="middle">+5 V rail</text>
+<rect class="rail" x="47.2" y="616.96" width="633.6" height="14.08" rx="7.04" style="stroke:var(--n-gnd)"/>
+<text class="raillbl" x="364.0" y="627.5" text-anchor="middle">GND rail</text>
+<text class="axis" x="672" y="13.5" text-anchor="middle">1</text>
+<text class="axis" x="650" y="13.5" text-anchor="middle">2</text>
+<text class="axis" x="628" y="13.5" text-anchor="middle">3</text>
+<text class="axis" x="606" y="13.5" text-anchor="middle">4</text>
+<text class="axis" x="584" y="13.5" text-anchor="middle">5</text>
+<text class="axis" x="562" y="13.5" text-anchor="middle">6</text>
+<text class="axis" x="540" y="13.5" text-anchor="middle">7</text>
+<text class="axis" x="518" y="13.5" text-anchor="middle">8</text>
+<text class="axis" x="496" y="13.5" text-anchor="middle">9</text>
+<text class="axis" x="474" y="13.5" text-anchor="middle">10</text>
+<text class="axis" x="452" y="13.5" text-anchor="middle">11</text>
+<text class="axis" x="430" y="13.5" text-anchor="middle">12</text>
+<text class="axis" x="408" y="13.5" text-anchor="middle">13</text>
+<text class="axis" x="386" y="13.5" text-anchor="middle">14</text>
+<text class="axis" x="364" y="13.5" text-anchor="middle">15</text>
+<text class="axis" x="342" y="13.5" text-anchor="middle">16</text>
+<text class="axis" x="320" y="13.5" text-anchor="middle">17</text>
+<text class="axis" x="298" y="13.5" text-anchor="middle">18</text>
+<text class="axis" x="276" y="13.5" text-anchor="middle">19</text>
+<text class="axis" x="254" y="13.5" text-anchor="middle">20</text>
+<text class="axis" x="232" y="13.5" text-anchor="middle">21</text>
+<text class="axis" x="210" y="13.5" text-anchor="middle">22</text>
+<text class="axis" x="188" y="13.5" text-anchor="middle">23</text>
+<text class="axis" x="166" y="13.5" text-anchor="middle">24</text>
+<text class="axis" x="144" y="13.5" text-anchor="middle">25</text>
+<text class="axis" x="122" y="13.5" text-anchor="middle">26</text>
+<text class="axis" x="100" y="13.5" text-anchor="middle">27</text>
+<text class="axis" x="78" y="13.5" text-anchor="middle">28</text>
+<text class="axis" x="56" y="13.5" text-anchor="middle">29</text>
+<text class="axis" x="710.5" y="55.5" text-anchor="start">A</text>
+<text class="axis" x="710.5" y="77.5" text-anchor="start">B</text>
+<text class="axis" x="710.5" y="99.5" text-anchor="start">C</text>
+<text class="axis" x="710.5" y="121.5" text-anchor="start">D</text>
+<text class="axis" x="710.5" y="143.5" text-anchor="start">E</text>
+<text class="axis" x="710.5" y="165.5" text-anchor="start">F</text>
+<text class="axis" x="710.5" y="187.5" text-anchor="start">G</text>
+<text class="axis" x="710.5" y="209.5" text-anchor="start">H</text>
+<text class="axis" x="710.5" y="231.5" text-anchor="start">I</text>
+<text class="axis" x="710.5" y="253.5" text-anchor="start">J</text>
+<text class="axis" x="710.5" y="275.5" text-anchor="start">K</text>
+<text class="axis" x="710.5" y="297.5" text-anchor="start">L</text>
+<text class="axis" x="710.5" y="319.5" text-anchor="start">M</text>
+<text class="axis" x="710.5" y="341.5" text-anchor="start">N</text>
+<text class="axis" x="710.5" y="363.5" text-anchor="start">O</text>
+<text class="axis" x="710.5" y="385.5" text-anchor="start">P</text>
+<text class="axis" x="710.5" y="407.5" text-anchor="start">Q</text>
+<text class="axis" x="710.5" y="429.5" text-anchor="start">R</text>
+<text class="axis" x="710.5" y="451.5" text-anchor="start">S</text>
+<text class="axis" x="710.5" y="473.5" text-anchor="start">T</text>
+<text class="axis" x="710.5" y="495.5" text-anchor="start">U</text>
+<text class="axis" x="710.5" y="517.5" text-anchor="start">V</text>
+<text class="axis" x="710.5" y="539.5" text-anchor="start">W</text>
+<text class="axis" x="710.5" y="561.5" text-anchor="start">X</text>
+<text class="axis" x="710.5" y="583.5" text-anchor="start">Y</text>
+<text class="axis" x="710.5" y="605.5" text-anchor="start">Z</text>
+<circle class="hole" cx="672" cy="52" r="4.4"/>
+<circle class="hole" cx="672" cy="74" r="4.4"/>
+<circle class="hole" cx="672" cy="96" r="4.4"/>
+<circle class="hole" cx="672" cy="118" r="4.4"/>
+<circle class="hole" cx="672" cy="140" r="4.4"/>
+<circle class="hole" cx="672" cy="162" r="4.4"/>
+<circle class="hole" cx="672" cy="184" r="4.4"/>
+<circle class="hole" cx="672" cy="206" r="4.4"/>
+<circle class="hole" cx="672" cy="228" r="4.4"/>
+<circle class="hole" cx="672" cy="250" r="4.4"/>
+<circle class="hole" cx="672" cy="272" r="4.4"/>
+<circle class="hole" cx="672" cy="294" r="4.4"/>
+<circle class="hole" cx="672" cy="316" r="4.4"/>
+<circle class="hole" cx="672" cy="338" r="4.4"/>
+<circle class="hole" cx="672" cy="360" r="4.4"/>
+<circle class="hole" cx="672" cy="382" r="4.4"/>
+<circle class="hole" cx="672" cy="404" r="4.4"/>
+<circle class="hole" cx="672" cy="426" r="4.4"/>
+<circle class="hole" cx="672" cy="448" r="4.4"/>
+<circle class="hole" cx="672" cy="470" r="4.4"/>
+<circle class="hole" cx="672" cy="492" r="4.4"/>
+<circle class="hole" cx="672" cy="514" r="4.4"/>
+<circle class="hole" cx="672" cy="536" r="4.4"/>
+<circle class="hole" cx="672" cy="558" r="4.4"/>
+<circle class="hole" cx="672" cy="580" r="4.4"/>
+<circle class="hole" cx="672" cy="602" r="4.4"/>
+<circle class="hole" cx="650" cy="52" r="4.4"/>
+<circle class="hole" cx="650" cy="74" r="4.4"/>
+<circle class="hole" cx="650" cy="96" r="4.4"/>
+<circle class="hole" cx="650" cy="118" r="4.4"/>
+<circle class="hole" cx="650" cy="140" r="4.4"/>
+<circle class="hole" cx="650" cy="162" r="4.4"/>
+<circle class="hole" cx="650" cy="184" r="4.4"/>
+<circle class="hole" cx="650" cy="206" r="4.4"/>
+<circle class="hole" cx="650" cy="228" r="4.4"/>
+<circle class="hole" cx="650" cy="250" r="4.4"/>
+<circle class="hole" cx="650" cy="272" r="4.4"/>
+<circle class="hole" cx="650" cy="294" r="4.4"/>
+<circle class="hole" cx="650" cy="316" r="4.4"/>
+<circle class="hole" cx="650" cy="338" r="4.4"/>
+<circle class="hole" cx="650" cy="360" r="4.4"/>
+<circle class="hole" cx="650" cy="382" r="4.4"/>
+<circle class="hole" cx="650" cy="404" r="4.4"/>
+<circle class="hole" cx="650" cy="426" r="4.4"/>
+<circle class="hole" cx="650" cy="448" r="4.4"/>
+<circle class="hole" cx="650" cy="470" r="4.4"/>
+<circle class="hole" cx="650" cy="492" r="4.4"/>
+<circle class="hole" cx="650" cy="514" r="4.4"/>
+<circle class="hole" cx="650" cy="536" r="4.4"/>
+<circle class="hole" cx="650" cy="558" r="4.4"/>
+<circle class="hole" cx="650" cy="580" r="4.4"/>
+<circle class="hole" cx="650" cy="602" r="4.4"/>
+<circle class="hole" cx="628" cy="52" r="4.4"/>
+<circle class="hole" cx="628" cy="74" r="4.4"/>
+<circle class="hole" cx="628" cy="96" r="4.4"/>
+<circle class="hole" cx="628" cy="118" r="4.4"/>
+<circle class="hole" cx="628" cy="140" r="4.4"/>
+<circle class="hole" cx="628" cy="162" r="4.4"/>
+<circle class="hole" cx="628" cy="184" r="4.4"/>
+<circle class="hole" cx="628" cy="206" r="4.4"/>
+<circle class="hole" cx="628" cy="228" r="4.4"/>
+<circle class="hole" cx="628" cy="250" r="4.4"/>
+<circle class="hole" cx="628" cy="272" r="4.4"/>
+<circle class="hole" cx="628" cy="294" r="4.4"/>
+<circle class="hole" cx="628" cy="316" r="4.4"/>
+<circle class="hole" cx="628" cy="338" r="4.4"/>
+<circle class="hole" cx="628" cy="360" r="4.4"/>
+<circle class="hole" cx="628" cy="382" r="4.4"/>
+<circle class="hole" cx="628" cy="404" r="4.4"/>
+<circle class="hole" cx="628" cy="426" r="4.4"/>
+<circle class="hole" cx="628" cy="448" r="4.4"/>
+<circle class="hole" cx="628" cy="470" r="4.4"/>
+<circle class="hole" cx="628" cy="492" r="4.4"/>
+<circle class="hole" cx="628" cy="514" r="4.4"/>
+<circle class="hole" cx="628" cy="536" r="4.4"/>
+<circle class="hole" cx="628" cy="558" r="4.4"/>
+<circle class="hole" cx="628" cy="580" r="4.4"/>
+<circle class="hole" cx="628" cy="602" r="4.4"/>
+<circle class="hole" cx="606" cy="52" r="4.4"/>
+<circle class="hole" cx="606" cy="74" r="4.4"/>
+<circle class="hole" cx="606" cy="96" r="4.4"/>
+<circle class="hole" cx="606" cy="118" r="4.4"/>
+<circle class="hole" cx="606" cy="140" r="4.4"/>
+<circle class="hole" cx="606" cy="162" r="4.4"/>
+<circle class="hole" cx="606" cy="184" r="4.4"/>
+<circle class="hole" cx="606" cy="206" r="4.4"/>
+<circle class="hole" cx="606" cy="228" r="4.4"/>
+<circle class="hole" cx="606" cy="250" r="4.4"/>
+<circle class="hole" cx="606" cy="272" r="4.4"/>
+<circle class="hole" cx="606" cy="294" r="4.4"/>
+<circle class="hole" cx="606" cy="316" r="4.4"/>
+<circle class="hole" cx="606" cy="338" r="4.4"/>
+<circle class="hole" cx="606" cy="360" r="4.4"/>
+<circle class="hole" cx="606" cy="382" r="4.4"/>
+<circle class="hole" cx="606" cy="404" r="4.4"/>
+<circle class="hole" cx="606" cy="426" r="4.4"/>
+<circle class="hole" cx="606" cy="448" r="4.4"/>
+<circle class="hole" cx="606" cy="470" r="4.4"/>
+<circle class="hole" cx="606" cy="492" r="4.4"/>
+<circle class="hole" cx="606" cy="514" r="4.4"/>
+<circle class="hole" cx="606" cy="536" r="4.4"/>
+<circle class="hole" cx="606" cy="558" r="4.4"/>
+<circle class="hole" cx="606" cy="580" r="4.4"/>
+<circle class="hole" cx="606" cy="602" r="4.4"/>
+<circle class="hole" cx="584" cy="52" r="4.4"/>
+<circle class="hole" cx="584" cy="74" r="4.4"/>
+<circle class="hole" cx="584" cy="96" r="4.4"/>
+<circle class="hole" cx="584" cy="118" r="4.4"/>
+<circle class="hole" cx="584" cy="140" r="4.4"/>
+<circle class="hole" cx="584" cy="162" r="4.4"/>
+<circle class="hole" cx="584" cy="184" r="4.4"/>
+<circle class="hole" cx="584" cy="206" r="4.4"/>
+<circle class="hole" cx="584" cy="228" r="4.4"/>
+<circle class="hole" cx="584" cy="250" r="4.4"/>
+<circle class="hole" cx="584" cy="272" r="4.4"/>
+<circle class="hole" cx="584" cy="294" r="4.4"/>
+<circle class="hole" cx="584" cy="316" r="4.4"/>
+<circle class="hole" cx="584" cy="338" r="4.4"/>
+<circle class="hole" cx="584" cy="360" r="4.4"/>
+<circle class="hole" cx="584" cy="382" r="4.4"/>
+<circle class="hole" cx="584" cy="404" r="4.4"/>
+<circle class="hole" cx="584" cy="426" r="4.4"/>
+<circle class="hole" cx="584" cy="448" r="4.4"/>
+<circle class="hole" cx="584" cy="470" r="4.4"/>
+<circle class="hole" cx="584" cy="492" r="4.4"/>
+<circle class="hole" cx="584" cy="514" r="4.4"/>
+<circle class="hole" cx="584" cy="536" r="4.4"/>
+<circle class="hole" cx="584" cy="558" r="4.4"/>
+<circle class="hole" cx="584" cy="580" r="4.4"/>
+<circle class="hole" cx="584" cy="602" r="4.4"/>
+<circle class="hole" cx="562" cy="52" r="4.4"/>
+<circle class="hole" cx="562" cy="74" r="4.4"/>
+<circle class="hole" cx="562" cy="96" r="4.4"/>
+<circle class="hole" cx="562" cy="118" r="4.4"/>
+<circle class="hole" cx="562" cy="140" r="4.4"/>
+<circle class="hole" cx="562" cy="162" r="4.4"/>
+<circle class="hole" cx="562" cy="184" r="4.4"/>
+<circle class="hole" cx="562" cy="206" r="4.4"/>
+<circle class="hole" cx="562" cy="228" r="4.4"/>
+<circle class="hole" cx="562" cy="250" r="4.4"/>
+<circle class="hole" cx="562" cy="272" r="4.4"/>
+<circle class="hole" cx="562" cy="294" r="4.4"/>
+<circle class="hole" cx="562" cy="316" r="4.4"/>
+<circle class="hole" cx="562" cy="338" r="4.4"/>
+<circle class="hole" cx="562" cy="360" r="4.4"/>
+<circle class="hole" cx="562" cy="382" r="4.4"/>
+<circle class="hole" cx="562" cy="404" r="4.4"/>
+<circle class="hole" cx="562" cy="426" r="4.4"/>
+<circle class="hole" cx="562" cy="448" r="4.4"/>
+<circle class="hole" cx="562" cy="470" r="4.4"/>
+<circle class="hole" cx="562" cy="492" r="4.4"/>
+<circle class="hole" cx="562" cy="514" r="4.4"/>
+<circle class="hole" cx="562" cy="536" r="4.4"/>
+<circle class="hole" cx="562" cy="558" r="4.4"/>
+<circle class="hole" cx="562" cy="580" r="4.4"/>
+<circle class="hole" cx="562" cy="602" r="4.4"/>
+<circle class="hole" cx="540" cy="52" r="4.4"/>
+<circle class="hole" cx="540" cy="74" r="4.4"/>
+<circle class="hole" cx="540" cy="96" r="4.4"/>
+<circle class="hole" cx="540" cy="118" r="4.4"/>
+<circle class="hole" cx="540" cy="140" r="4.4"/>
+<circle class="hole" cx="540" cy="162" r="4.4"/>
+<circle class="hole" cx="540" cy="184" r="4.4"/>
+<circle class="hole" cx="540" cy="206" r="4.4"/>
+<circle class="hole" cx="540" cy="228" r="4.4"/>
+<circle class="hole" cx="540" cy="250" r="4.4"/>
+<circle class="hole" cx="540" cy="272" r="4.4"/>
+<circle class="hole" cx="540" cy="294" r="4.4"/>
+<circle class="hole" cx="540" cy="316" r="4.4"/>
+<circle class="hole" cx="540" cy="338" r="4.4"/>
+<circle class="hole" cx="540" cy="360" r="4.4"/>
+<circle class="hole" cx="540" cy="382" r="4.4"/>
+<circle class="hole" cx="540" cy="404" r="4.4"/>
+<circle class="hole" cx="540" cy="426" r="4.4"/>
+<circle class="hole" cx="540" cy="448" r="4.4"/>
+<circle class="hole" cx="540" cy="470" r="4.4"/>
+<circle class="hole" cx="540" cy="492" r="4.4"/>
+<circle class="hole" cx="540" cy="514" r="4.4"/>
+<circle class="hole" cx="540" cy="536" r="4.4"/>
+<circle class="hole" cx="540" cy="558" r="4.4"/>
+<circle class="hole" cx="540" cy="580" r="4.4"/>
+<circle class="hole" cx="540" cy="602" r="4.4"/>
+<circle class="hole" cx="518" cy="52" r="4.4"/>
+<circle class="hole" cx="518" cy="74" r="4.4"/>
+<circle class="hole" cx="518" cy="96" r="4.4"/>
+<circle class="hole" cx="518" cy="118" r="4.4"/>
+<circle class="hole" cx="518" cy="140" r="4.4"/>
+<circle class="hole" cx="518" cy="162" r="4.4"/>
+<circle class="hole" cx="518" cy="184" r="4.4"/>
+<circle class="hole" cx="518" cy="206" r="4.4"/>
+<circle class="hole" cx="518" cy="228" r="4.4"/>
+<circle class="hole" cx="518" cy="250" r="4.4"/>
+<circle class="hole" cx="518" cy="272" r="4.4"/>
+<circle class="hole" cx="518" cy="294" r="4.4"/>
+<circle class="hole" cx="518" cy="316" r="4.4"/>
+<circle class="hole" cx="518" cy="338" r="4.4"/>
+<circle class="hole" cx="518" cy="360" r="4.4"/>
+<circle class="hole" cx="518" cy="382" r="4.4"/>
+<circle class="hole" cx="518" cy="404" r="4.4"/>
+<circle class="hole" cx="518" cy="426" r="4.4"/>
+<circle class="hole" cx="518" cy="448" r="4.4"/>
+<circle class="hole" cx="518" cy="470" r="4.4"/>
+<circle class="hole" cx="518" cy="492" r="4.4"/>
+<circle class="hole" cx="518" cy="514" r="4.4"/>
+<circle class="hole" cx="518" cy="536" r="4.4"/>
+<circle class="hole" cx="518" cy="558" r="4.4"/>
+<circle class="hole" cx="518" cy="580" r="4.4"/>
+<circle class="hole" cx="518" cy="602" r="4.4"/>
+<circle class="hole" cx="496" cy="52" r="4.4"/>
+<circle class="hole" cx="496" cy="74" r="4.4"/>
+<circle class="hole" cx="496" cy="96" r="4.4"/>
+<circle class="hole" cx="496" cy="118" r="4.4"/>
+<circle class="hole" cx="496" cy="140" r="4.4"/>
+<circle class="hole" cx="496" cy="162" r="4.4"/>
+<circle class="hole" cx="496" cy="184" r="4.4"/>
+<circle class="hole" cx="496" cy="206" r="4.4"/>
+<circle class="hole" cx="496" cy="228" r="4.4"/>
+<circle class="hole" cx="496" cy="250" r="4.4"/>
+<circle class="hole" cx="496" cy="272" r="4.4"/>
+<circle class="hole" cx="496" cy="294" r="4.4"/>
+<circle class="hole" cx="496" cy="316" r="4.4"/>
+<circle class="hole" cx="496" cy="338" r="4.4"/>
+<circle class="hole" cx="496" cy="360" r="4.4"/>
+<circle class="hole" cx="496" cy="382" r="4.4"/>
+<circle class="hole" cx="496" cy="404" r="4.4"/>
+<circle class="hole" cx="496" cy="426" r="4.4"/>
+<circle class="hole" cx="496" cy="448" r="4.4"/>
+<circle class="hole" cx="496" cy="470" r="4.4"/>
+<circle class="hole" cx="496" cy="492" r="4.4"/>
+<circle class="hole" cx="496" cy="514" r="4.4"/>
+<circle class="hole" cx="496" cy="536" r="4.4"/>
+<circle class="hole" cx="496" cy="558" r="4.4"/>
+<circle class="hole" cx="496" cy="580" r="4.4"/>
+<circle class="hole" cx="496" cy="602" r="4.4"/>
+<circle class="hole" cx="474" cy="52" r="4.4"/>
+<circle class="hole" cx="474" cy="74" r="4.4"/>
+<circle class="hole" cx="474" cy="96" r="4.4"/>
+<circle class="hole" cx="474" cy="118" r="4.4"/>
+<circle class="hole" cx="474" cy="140" r="4.4"/>
+<circle class="hole" cx="474" cy="162" r="4.4"/>
+<circle class="hole" cx="474" cy="184" r="4.4"/>
+<circle class="hole" cx="474" cy="206" r="4.4"/>
+<circle class="hole" cx="474" cy="228" r="4.4"/>
+<circle class="hole" cx="474" cy="250" r="4.4"/>
+<circle class="hole" cx="474" cy="272" r="4.4"/>
+<circle class="hole" cx="474" cy="294" r="4.4"/>
+<circle class="hole" cx="474" cy="316" r="4.4"/>
+<circle class="hole" cx="474" cy="338" r="4.4"/>
+<circle class="hole" cx="474" cy="360" r="4.4"/>
+<circle class="hole" cx="474" cy="382" r="4.4"/>
+<circle class="hole" cx="474" cy="404" r="4.4"/>
+<circle class="hole" cx="474" cy="426" r="4.4"/>
+<circle class="hole" cx="474" cy="448" r="4.4"/>
+<circle class="hole" cx="474" cy="470" r="4.4"/>
+<circle class="hole" cx="474" cy="492" r="4.4"/>
+<circle class="hole" cx="474" cy="514" r="4.4"/>
+<circle class="hole" cx="474" cy="536" r="4.4"/>
+<circle class="hole" cx="474" cy="558" r="4.4"/>
+<circle class="hole" cx="474" cy="580" r="4.4"/>
+<circle class="hole" cx="474" cy="602" r="4.4"/>
+<circle class="hole" cx="452" cy="52" r="4.4"/>
+<circle class="hole" cx="452" cy="74" r="4.4"/>
+<circle class="hole" cx="452" cy="96" r="4.4"/>
+<circle class="hole" cx="452" cy="118" r="4.4"/>
+<circle class="hole" cx="452" cy="140" r="4.4"/>
+<circle class="hole" cx="452" cy="162" r="4.4"/>
+<circle class="hole" cx="452" cy="184" r="4.4"/>
+<circle class="hole" cx="452" cy="206" r="4.4"/>
+<circle class="hole" cx="452" cy="228" r="4.4"/>
+<circle class="hole" cx="452" cy="250" r="4.4"/>
+<circle class="hole" cx="452" cy="272" r="4.4"/>
+<circle class="hole" cx="452" cy="294" r="4.4"/>
+<circle class="hole" cx="452" cy="316" r="4.4"/>
+<circle class="hole" cx="452" cy="338" r="4.4"/>
+<circle class="hole" cx="452" cy="360" r="4.4"/>
+<circle class="hole" cx="452" cy="382" r="4.4"/>
+<circle class="hole" cx="452" cy="404" r="4.4"/>
+<circle class="hole" cx="452" cy="426" r="4.4"/>
+<circle class="hole" cx="452" cy="448" r="4.4"/>
+<circle class="hole" cx="452" cy="470" r="4.4"/>
+<circle class="hole" cx="452" cy="492" r="4.4"/>
+<circle class="hole" cx="452" cy="514" r="4.4"/>
+<circle class="hole" cx="452" cy="536" r="4.4"/>
+<circle class="hole" cx="452" cy="558" r="4.4"/>
+<circle class="hole" cx="452" cy="580" r="4.4"/>
+<circle class="hole" cx="452" cy="602" r="4.4"/>
+<circle class="hole" cx="430" cy="52" r="4.4"/>
+<circle class="hole" cx="430" cy="74" r="4.4"/>
+<circle class="hole" cx="430" cy="96" r="4.4"/>
+<circle class="hole" cx="430" cy="118" r="4.4"/>
+<circle class="hole" cx="430" cy="140" r="4.4"/>
+<circle class="hole" cx="430" cy="162" r="4.4"/>
+<circle class="hole" cx="430" cy="184" r="4.4"/>
+<circle class="hole" cx="430" cy="206" r="4.4"/>
+<circle class="hole" cx="430" cy="228" r="4.4"/>
+<circle class="hole" cx="430" cy="250" r="4.4"/>
+<circle class="hole" cx="430" cy="272" r="4.4"/>
+<circle class="hole" cx="430" cy="294" r="4.4"/>
+<circle class="hole" cx="430" cy="316" r="4.4"/>
+<circle class="hole" cx="430" cy="338" r="4.4"/>
+<circle class="hole" cx="430" cy="360" r="4.4"/>
+<circle class="hole" cx="430" cy="382" r="4.4"/>
+<circle class="hole" cx="430" cy="404" r="4.4"/>
+<circle class="hole" cx="430" cy="426" r="4.4"/>
+<circle class="hole" cx="430" cy="448" r="4.4"/>
+<circle class="hole" cx="430" cy="470" r="4.4"/>
+<circle class="hole" cx="430" cy="492" r="4.4"/>
+<circle class="hole" cx="430" cy="514" r="4.4"/>
+<circle class="hole" cx="430" cy="536" r="4.4"/>
+<circle class="hole" cx="430" cy="558" r="4.4"/>
+<circle class="hole" cx="430" cy="580" r="4.4"/>
+<circle class="hole" cx="430" cy="602" r="4.4"/>
+<circle class="hole" cx="408" cy="52" r="4.4"/>
+<circle class="hole" cx="408" cy="74" r="4.4"/>
+<circle class="hole" cx="408" cy="96" r="4.4"/>
+<circle class="hole" cx="408" cy="118" r="4.4"/>
+<circle class="hole" cx="408" cy="140" r="4.4"/>
+<circle class="hole" cx="408" cy="162" r="4.4"/>
+<circle class="hole" cx="408" cy="184" r="4.4"/>
+<circle class="hole" cx="408" cy="206" r="4.4"/>
+<circle class="hole" cx="408" cy="228" r="4.4"/>
+<circle class="hole" cx="408" cy="250" r="4.4"/>
+<circle class="hole" cx="408" cy="272" r="4.4"/>
+<circle class="hole" cx="408" cy="294" r="4.4"/>
+<circle class="hole" cx="408" cy="316" r="4.4"/>
+<circle class="hole" cx="408" cy="338" r="4.4"/>
+<circle class="hole" cx="408" cy="360" r="4.4"/>
+<circle class="hole" cx="408" cy="382" r="4.4"/>
+<circle class="hole" cx="408" cy="404" r="4.4"/>
+<circle class="hole" cx="408" cy="426" r="4.4"/>
+<circle class="hole" cx="408" cy="448" r="4.4"/>
+<circle class="hole" cx="408" cy="470" r="4.4"/>
+<circle class="hole" cx="408" cy="492" r="4.4"/>
+<circle class="hole" cx="408" cy="514" r="4.4"/>
+<circle class="hole" cx="408" cy="536" r="4.4"/>
+<circle class="hole" cx="408" cy="558" r="4.4"/>
+<circle class="hole" cx="408" cy="580" r="4.4"/>
+<circle class="hole" cx="408" cy="602" r="4.4"/>
+<circle class="hole" cx="386" cy="52" r="4.4"/>
+<circle class="hole" cx="386" cy="74" r="4.4"/>
+<circle class="hole" cx="386" cy="96" r="4.4"/>
+<circle class="hole" cx="386" cy="118" r="4.4"/>
+<circle class="hole" cx="386" cy="140" r="4.4"/>
+<circle class="hole" cx="386" cy="162" r="4.4"/>
+<circle class="hole" cx="386" cy="184" r="4.4"/>
+<circle class="hole" cx="386" cy="206" r="4.4"/>
+<circle class="hole" cx="386" cy="228" r="4.4"/>
+<circle class="hole" cx="386" cy="250" r="4.4"/>
+<circle class="hole" cx="386" cy="272" r="4.4"/>
+<circle class="hole" cx="386" cy="294" r="4.4"/>
+<circle class="hole" cx="386" cy="316" r="4.4"/>
+<circle class="hole" cx="386" cy="338" r="4.4"/>
+<circle class="hole" cx="386" cy="360" r="4.4"/>
+<circle class="hole" cx="386" cy="382" r="4.4"/>
+<circle class="hole" cx="386" cy="404" r="4.4"/>
+<circle class="hole" cx="386" cy="426" r="4.4"/>
+<circle class="hole" cx="386" cy="448" r="4.4"/>
+<circle class="hole" cx="386" cy="470" r="4.4"/>
+<circle class="hole" cx="386" cy="492" r="4.4"/>
+<circle class="hole" cx="386" cy="514" r="4.4"/>
+<circle class="hole" cx="386" cy="536" r="4.4"/>
+<circle class="hole" cx="386" cy="558" r="4.4"/>
+<circle class="hole" cx="386" cy="580" r="4.4"/>
+<circle class="hole" cx="386" cy="602" r="4.4"/>
+<circle class="hole" cx="364" cy="52" r="4.4"/>
+<circle class="hole" cx="364" cy="74" r="4.4"/>
+<circle class="hole" cx="364" cy="96" r="4.4"/>
+<circle class="hole" cx="364" cy="118" r="4.4"/>
+<circle class="hole" cx="364" cy="140" r="4.4"/>
+<circle class="hole" cx="364" cy="162" r="4.4"/>
+<circle class="hole" cx="364" cy="184" r="4.4"/>
+<circle class="hole" cx="364" cy="206" r="4.4"/>
+<circle class="hole" cx="364" cy="228" r="4.4"/>
+<circle class="hole" cx="364" cy="250" r="4.4"/>
+<circle class="hole" cx="364" cy="272" r="4.4"/>
+<circle class="hole" cx="364" cy="294" r="4.4"/>
+<circle class="hole" cx="364" cy="316" r="4.4"/>
+<circle class="hole" cx="364" cy="338" r="4.4"/>
+<circle class="hole" cx="364" cy="360" r="4.4"/>
+<circle class="hole" cx="364" cy="382" r="4.4"/>
+<circle class="hole" cx="364" cy="404" r="4.4"/>
+<circle class="hole" cx="364" cy="426" r="4.4"/>
+<circle class="hole" cx="364" cy="448" r="4.4"/>
+<circle class="hole" cx="364" cy="470" r="4.4"/>
+<circle class="hole" cx="364" cy="492" r="4.4"/>
+<circle class="hole" cx="364" cy="514" r="4.4"/>
+<circle class="hole" cx="364" cy="536" r="4.4"/>
+<circle class="hole" cx="364" cy="558" r="4.4"/>
+<circle class="hole" cx="364" cy="580" r="4.4"/>
+<circle class="hole" cx="364" cy="602" r="4.4"/>
+<circle class="hole" cx="342" cy="52" r="4.4"/>
+<circle class="hole" cx="342" cy="74" r="4.4"/>
+<circle class="hole" cx="342" cy="96" r="4.4"/>
+<circle class="hole" cx="342" cy="118" r="4.4"/>
+<circle class="hole" cx="342" cy="140" r="4.4"/>
+<circle class="hole" cx="342" cy="162" r="4.4"/>
+<circle class="hole" cx="342" cy="184" r="4.4"/>
+<circle class="hole" cx="342" cy="206" r="4.4"/>
+<circle class="hole" cx="342" cy="228" r="4.4"/>
+<circle class="hole" cx="342" cy="250" r="4.4"/>
+<circle class="hole" cx="342" cy="272" r="4.4"/>
+<circle class="hole" cx="342" cy="294" r="4.4"/>
+<circle class="hole" cx="342" cy="316" r="4.4"/>
+<circle class="hole" cx="342" cy="338" r="4.4"/>
+<circle class="hole" cx="342" cy="360" r="4.4"/>
+<circle class="hole" cx="342" cy="382" r="4.4"/>
+<circle class="hole" cx="342" cy="404" r="4.4"/>
+<circle class="hole" cx="342" cy="426" r="4.4"/>
+<circle class="hole" cx="342" cy="448" r="4.4"/>
+<circle class="hole" cx="342" cy="470" r="4.4"/>
+<circle class="hole" cx="342" cy="492" r="4.4"/>
+<circle class="hole" cx="342" cy="514" r="4.4"/>
+<circle class="hole" cx="342" cy="536" r="4.4"/>
+<circle class="hole" cx="342" cy="558" r="4.4"/>
+<circle class="hole" cx="342" cy="580" r="4.4"/>
+<circle class="hole" cx="342" cy="602" r="4.4"/>
+<circle class="hole" cx="320" cy="52" r="4.4"/>
+<circle class="hole" cx="320" cy="74" r="4.4"/>
+<circle class="hole" cx="320" cy="96" r="4.4"/>
+<circle class="hole" cx="320" cy="118" r="4.4"/>
+<circle class="hole" cx="320" cy="140" r="4.4"/>
+<circle class="hole" cx="320" cy="162" r="4.4"/>
+<circle class="hole" cx="320" cy="184" r="4.4"/>
+<circle class="hole" cx="320" cy="206" r="4.4"/>
+<circle class="hole" cx="320" cy="228" r="4.4"/>
+<circle class="hole" cx="320" cy="250" r="4.4"/>
+<circle class="hole" cx="320" cy="272" r="4.4"/>
+<circle class="hole" cx="320" cy="294" r="4.4"/>
+<circle class="hole" cx="320" cy="316" r="4.4"/>
+<circle class="hole" cx="320" cy="338" r="4.4"/>
+<circle class="hole" cx="320" cy="360" r="4.4"/>
+<circle class="hole" cx="320" cy="382" r="4.4"/>
+<circle class="hole" cx="320" cy="404" r="4.4"/>
+<circle class="hole" cx="320" cy="426" r="4.4"/>
+<circle class="hole" cx="320" cy="448" r="4.4"/>
+<circle class="hole" cx="320" cy="470" r="4.4"/>
+<circle class="hole" cx="320" cy="492" r="4.4"/>
+<circle class="hole" cx="320" cy="514" r="4.4"/>
+<circle class="hole" cx="320" cy="536" r="4.4"/>
+<circle class="hole" cx="320" cy="558" r="4.4"/>
+<circle class="hole" cx="320" cy="580" r="4.4"/>
+<circle class="hole" cx="320" cy="602" r="4.4"/>
+<circle class="hole" cx="298" cy="52" r="4.4"/>
+<circle class="hole" cx="298" cy="74" r="4.4"/>
+<circle class="hole" cx="298" cy="96" r="4.4"/>
+<circle class="hole" cx="298" cy="118" r="4.4"/>
+<circle class="hole" cx="298" cy="140" r="4.4"/>
+<circle class="hole" cx="298" cy="162" r="4.4"/>
+<circle class="hole" cx="298" cy="184" r="4.4"/>
+<circle class="hole" cx="298" cy="206" r="4.4"/>
+<circle class="hole" cx="298" cy="228" r="4.4"/>
+<circle class="hole" cx="298" cy="250" r="4.4"/>
+<circle class="hole" cx="298" cy="272" r="4.4"/>
+<circle class="hole" cx="298" cy="294" r="4.4"/>
+<circle class="hole" cx="298" cy="316" r="4.4"/>
+<circle class="hole" cx="298" cy="338" r="4.4"/>
+<circle class="hole" cx="298" cy="360" r="4.4"/>
+<circle class="hole" cx="298" cy="382" r="4.4"/>
+<circle class="hole" cx="298" cy="404" r="4.4"/>
+<circle class="hole" cx="298" cy="426" r="4.4"/>
+<circle class="hole" cx="298" cy="448" r="4.4"/>
+<circle class="hole" cx="298" cy="470" r="4.4"/>
+<circle class="hole" cx="298" cy="492" r="4.4"/>
+<circle class="hole" cx="298" cy="514" r="4.4"/>
+<circle class="hole" cx="298" cy="536" r="4.4"/>
+<circle class="hole" cx="298" cy="558" r="4.4"/>
+<circle class="hole" cx="298" cy="580" r="4.4"/>
+<circle class="hole" cx="298" cy="602" r="4.4"/>
+<circle class="hole" cx="276" cy="52" r="4.4"/>
+<circle class="hole" cx="276" cy="74" r="4.4"/>
+<circle class="hole" cx="276" cy="96" r="4.4"/>
+<circle class="hole" cx="276" cy="118" r="4.4"/>
+<circle class="hole" cx="276" cy="140" r="4.4"/>
+<circle class="hole" cx="276" cy="162" r="4.4"/>
+<circle class="hole" cx="276" cy="184" r="4.4"/>
+<circle class="hole" cx="276" cy="206" r="4.4"/>
+<circle class="hole" cx="276" cy="228" r="4.4"/>
+<circle class="hole" cx="276" cy="250" r="4.4"/>
+<circle class="hole" cx="276" cy="272" r="4.4"/>
+<circle class="hole" cx="276" cy="294" r="4.4"/>
+<circle class="hole" cx="276" cy="316" r="4.4"/>
+<circle class="hole" cx="276" cy="338" r="4.4"/>
+<circle class="hole" cx="276" cy="360" r="4.4"/>
+<circle class="hole" cx="276" cy="382" r="4.4"/>
+<circle class="hole" cx="276" cy="404" r="4.4"/>
+<circle class="hole" cx="276" cy="426" r="4.4"/>
+<circle class="hole" cx="276" cy="448" r="4.4"/>
+<circle class="hole" cx="276" cy="470" r="4.4"/>
+<circle class="hole" cx="276" cy="492" r="4.4"/>
+<circle class="hole" cx="276" cy="514" r="4.4"/>
+<circle class="hole" cx="276" cy="536" r="4.4"/>
+<circle class="hole" cx="276" cy="558" r="4.4"/>
+<circle class="hole" cx="276" cy="580" r="4.4"/>
+<circle class="hole" cx="276" cy="602" r="4.4"/>
+<circle class="hole" cx="254" cy="52" r="4.4"/>
+<circle class="hole" cx="254" cy="74" r="4.4"/>
+<circle class="hole" cx="254" cy="96" r="4.4"/>
+<circle class="hole" cx="254" cy="118" r="4.4"/>
+<circle class="hole" cx="254" cy="140" r="4.4"/>
+<circle class="hole" cx="254" cy="162" r="4.4"/>
+<circle class="hole" cx="254" cy="184" r="4.4"/>
+<circle class="hole" cx="254" cy="206" r="4.4"/>
+<circle class="hole" cx="254" cy="228" r="4.4"/>
+<circle class="hole" cx="254" cy="250" r="4.4"/>
+<circle class="hole" cx="254" cy="272" r="4.4"/>
+<circle class="hole" cx="254" cy="294" r="4.4"/>
+<circle class="hole" cx="254" cy="316" r="4.4"/>
+<circle class="hole" cx="254" cy="338" r="4.4"/>
+<circle class="hole" cx="254" cy="360" r="4.4"/>
+<circle class="hole" cx="254" cy="382" r="4.4"/>
+<circle class="hole" cx="254" cy="404" r="4.4"/>
+<circle class="hole" cx="254" cy="426" r="4.4"/>
+<circle class="hole" cx="254" cy="448" r="4.4"/>
+<circle class="hole" cx="254" cy="470" r="4.4"/>
+<circle class="hole" cx="254" cy="492" r="4.4"/>
+<circle class="hole" cx="254" cy="514" r="4.4"/>
+<circle class="hole" cx="254" cy="536" r="4.4"/>
+<circle class="hole" cx="254" cy="558" r="4.4"/>
+<circle class="hole" cx="254" cy="580" r="4.4"/>
+<circle class="hole" cx="254" cy="602" r="4.4"/>
+<circle class="hole" cx="232" cy="52" r="4.4"/>
+<circle class="hole" cx="232" cy="74" r="4.4"/>
+<circle class="hole" cx="232" cy="96" r="4.4"/>
+<circle class="hole" cx="232" cy="118" r="4.4"/>
+<circle class="hole" cx="232" cy="140" r="4.4"/>
+<circle class="hole" cx="232" cy="162" r="4.4"/>
+<circle class="hole" cx="232" cy="184" r="4.4"/>
+<circle class="hole" cx="232" cy="206" r="4.4"/>
+<circle class="hole" cx="232" cy="228" r="4.4"/>
+<circle class="hole" cx="232" cy="250" r="4.4"/>
+<circle class="hole" cx="232" cy="272" r="4.4"/>
+<circle class="hole" cx="232" cy="294" r="4.4"/>
+<circle class="hole" cx="232" cy="316" r="4.4"/>
+<circle class="hole" cx="232" cy="338" r="4.4"/>
+<circle class="hole" cx="232" cy="360" r="4.4"/>
+<circle class="hole" cx="232" cy="382" r="4.4"/>
+<circle class="hole" cx="232" cy="404" r="4.4"/>
+<circle class="hole" cx="232" cy="426" r="4.4"/>
+<circle class="hole" cx="232" cy="448" r="4.4"/>
+<circle class="hole" cx="232" cy="470" r="4.4"/>
+<circle class="hole" cx="232" cy="492" r="4.4"/>
+<circle class="hole" cx="232" cy="514" r="4.4"/>
+<circle class="hole" cx="232" cy="536" r="4.4"/>
+<circle class="hole" cx="232" cy="558" r="4.4"/>
+<circle class="hole" cx="232" cy="580" r="4.4"/>
+<circle class="hole" cx="232" cy="602" r="4.4"/>
+<circle class="hole" cx="210" cy="52" r="4.4"/>
+<circle class="hole" cx="210" cy="74" r="4.4"/>
+<circle class="hole" cx="210" cy="96" r="4.4"/>
+<circle class="hole" cx="210" cy="118" r="4.4"/>
+<circle class="hole" cx="210" cy="140" r="4.4"/>
+<circle class="hole" cx="210" cy="162" r="4.4"/>
+<circle class="hole" cx="210" cy="184" r="4.4"/>
+<circle class="hole" cx="210" cy="206" r="4.4"/>
+<circle class="hole" cx="210" cy="228" r="4.4"/>
+<circle class="hole" cx="210" cy="250" r="4.4"/>
+<circle class="hole" cx="210" cy="272" r="4.4"/>
+<circle class="hole" cx="210" cy="294" r="4.4"/>
+<circle class="hole" cx="210" cy="316" r="4.4"/>
+<circle class="hole" cx="210" cy="338" r="4.4"/>
+<circle class="hole" cx="210" cy="360" r="4.4"/>
+<circle class="hole" cx="210" cy="382" r="4.4"/>
+<circle class="hole" cx="210" cy="404" r="4.4"/>
+<circle class="hole" cx="210" cy="426" r="4.4"/>
+<circle class="hole" cx="210" cy="448" r="4.4"/>
+<circle class="hole" cx="210" cy="470" r="4.4"/>
+<circle class="hole" cx="210" cy="492" r="4.4"/>
+<circle class="hole" cx="210" cy="514" r="4.4"/>
+<circle class="hole" cx="210" cy="536" r="4.4"/>
+<circle class="hole" cx="210" cy="558" r="4.4"/>
+<circle class="hole" cx="210" cy="580" r="4.4"/>
+<circle class="hole" cx="210" cy="602" r="4.4"/>
+<circle class="hole" cx="188" cy="52" r="4.4"/>
+<circle class="hole" cx="188" cy="74" r="4.4"/>
+<circle class="hole" cx="188" cy="96" r="4.4"/>
+<circle class="hole" cx="188" cy="118" r="4.4"/>
+<circle class="hole" cx="188" cy="140" r="4.4"/>
+<circle class="hole" cx="188" cy="162" r="4.4"/>
+<circle class="hole" cx="188" cy="184" r="4.4"/>
+<circle class="hole" cx="188" cy="206" r="4.4"/>
+<circle class="hole" cx="188" cy="228" r="4.4"/>
+<circle class="hole" cx="188" cy="250" r="4.4"/>
+<circle class="hole" cx="188" cy="272" r="4.4"/>
+<circle class="hole" cx="188" cy="294" r="4.4"/>
+<circle class="hole" cx="188" cy="316" r="4.4"/>
+<circle class="hole" cx="188" cy="338" r="4.4"/>
+<circle class="hole" cx="188" cy="360" r="4.4"/>
+<circle class="hole" cx="188" cy="382" r="4.4"/>
+<circle class="hole" cx="188" cy="404" r="4.4"/>
+<circle class="hole" cx="188" cy="426" r="4.4"/>
+<circle class="hole" cx="188" cy="448" r="4.4"/>
+<circle class="hole" cx="188" cy="470" r="4.4"/>
+<circle class="hole" cx="188" cy="492" r="4.4"/>
+<circle class="hole" cx="188" cy="514" r="4.4"/>
+<circle class="hole" cx="188" cy="536" r="4.4"/>
+<circle class="hole" cx="188" cy="558" r="4.4"/>
+<circle class="hole" cx="188" cy="580" r="4.4"/>
+<circle class="hole" cx="188" cy="602" r="4.4"/>
+<circle class="hole" cx="166" cy="52" r="4.4"/>
+<circle class="hole" cx="166" cy="74" r="4.4"/>
+<circle class="hole" cx="166" cy="96" r="4.4"/>
+<circle class="hole" cx="166" cy="118" r="4.4"/>
+<circle class="hole" cx="166" cy="140" r="4.4"/>
+<circle class="hole" cx="166" cy="162" r="4.4"/>
+<circle class="hole" cx="166" cy="184" r="4.4"/>
+<circle class="hole" cx="166" cy="206" r="4.4"/>
+<circle class="hole" cx="166" cy="228" r="4.4"/>
+<circle class="hole" cx="166" cy="250" r="4.4"/>
+<circle class="hole" cx="166" cy="272" r="4.4"/>
+<circle class="hole" cx="166" cy="294" r="4.4"/>
+<circle class="hole" cx="166" cy="316" r="4.4"/>
+<circle class="hole" cx="166" cy="338" r="4.4"/>
+<circle class="hole" cx="166" cy="360" r="4.4"/>
+<circle class="hole" cx="166" cy="382" r="4.4"/>
+<circle class="hole" cx="166" cy="404" r="4.4"/>
+<circle class="hole" cx="166" cy="426" r="4.4"/>
+<circle class="hole" cx="166" cy="448" r="4.4"/>
+<circle class="hole" cx="166" cy="470" r="4.4"/>
+<circle class="hole" cx="166" cy="492" r="4.4"/>
+<circle class="hole" cx="166" cy="514" r="4.4"/>
+<circle class="hole" cx="166" cy="536" r="4.4"/>
+<circle class="hole" cx="166" cy="558" r="4.4"/>
+<circle class="hole" cx="166" cy="580" r="4.4"/>
+<circle class="hole" cx="166" cy="602" r="4.4"/>
+<circle class="hole" cx="144" cy="52" r="4.4"/>
+<circle class="hole" cx="144" cy="74" r="4.4"/>
+<circle class="hole" cx="144" cy="96" r="4.4"/>
+<circle class="hole" cx="144" cy="118" r="4.4"/>
+<circle class="hole" cx="144" cy="140" r="4.4"/>
+<circle class="hole" cx="144" cy="162" r="4.4"/>
+<circle class="hole" cx="144" cy="184" r="4.4"/>
+<circle class="hole" cx="144" cy="206" r="4.4"/>
+<circle class="hole" cx="144" cy="228" r="4.4"/>
+<circle class="hole" cx="144" cy="250" r="4.4"/>
+<circle class="hole" cx="144" cy="272" r="4.4"/>
+<circle class="hole" cx="144" cy="294" r="4.4"/>
+<circle class="hole" cx="144" cy="316" r="4.4"/>
+<circle class="hole" cx="144" cy="338" r="4.4"/>
+<circle class="hole" cx="144" cy="360" r="4.4"/>
+<circle class="hole" cx="144" cy="382" r="4.4"/>
+<circle class="hole" cx="144" cy="404" r="4.4"/>
+<circle class="hole" cx="144" cy="426" r="4.4"/>
+<circle class="hole" cx="144" cy="448" r="4.4"/>
+<circle class="hole" cx="144" cy="470" r="4.4"/>
+<circle class="hole" cx="144" cy="492" r="4.4"/>
+<circle class="hole" cx="144" cy="514" r="4.4"/>
+<circle class="hole" cx="144" cy="536" r="4.4"/>
+<circle class="hole" cx="144" cy="558" r="4.4"/>
+<circle class="hole" cx="144" cy="580" r="4.4"/>
+<circle class="hole" cx="144" cy="602" r="4.4"/>
+<circle class="hole" cx="122" cy="52" r="4.4"/>
+<circle class="hole" cx="122" cy="74" r="4.4"/>
+<circle class="hole" cx="122" cy="96" r="4.4"/>
+<circle class="hole" cx="122" cy="118" r="4.4"/>
+<circle class="hole" cx="122" cy="140" r="4.4"/>
+<circle class="hole" cx="122" cy="162" r="4.4"/>
+<circle class="hole" cx="122" cy="184" r="4.4"/>
+<circle class="hole" cx="122" cy="206" r="4.4"/>
+<circle class="hole" cx="122" cy="228" r="4.4"/>
+<circle class="hole" cx="122" cy="250" r="4.4"/>
+<circle class="hole" cx="122" cy="272" r="4.4"/>
+<circle class="hole" cx="122" cy="294" r="4.4"/>
+<circle class="hole" cx="122" cy="316" r="4.4"/>
+<circle class="hole" cx="122" cy="338" r="4.4"/>
+<circle class="hole" cx="122" cy="360" r="4.4"/>
+<circle class="hole" cx="122" cy="382" r="4.4"/>
+<circle class="hole" cx="122" cy="404" r="4.4"/>
+<circle class="hole" cx="122" cy="426" r="4.4"/>
+<circle class="hole" cx="122" cy="448" r="4.4"/>
+<circle class="hole" cx="122" cy="470" r="4.4"/>
+<circle class="hole" cx="122" cy="492" r="4.4"/>
+<circle class="hole" cx="122" cy="514" r="4.4"/>
+<circle class="hole" cx="122" cy="536" r="4.4"/>
+<circle class="hole" cx="122" cy="558" r="4.4"/>
+<circle class="hole" cx="122" cy="580" r="4.4"/>
+<circle class="hole" cx="122" cy="602" r="4.4"/>
+<circle class="hole" cx="100" cy="52" r="4.4"/>
+<circle class="hole" cx="100" cy="74" r="4.4"/>
+<circle class="hole" cx="100" cy="96" r="4.4"/>
+<circle class="hole" cx="100" cy="118" r="4.4"/>
+<circle class="hole" cx="100" cy="140" r="4.4"/>
+<circle class="hole" cx="100" cy="162" r="4.4"/>
+<circle class="hole" cx="100" cy="184" r="4.4"/>
+<circle class="hole" cx="100" cy="206" r="4.4"/>
+<circle class="hole" cx="100" cy="228" r="4.4"/>
+<circle class="hole" cx="100" cy="250" r="4.4"/>
+<circle class="hole" cx="100" cy="272" r="4.4"/>
+<circle class="hole" cx="100" cy="294" r="4.4"/>
+<circle class="hole" cx="100" cy="316" r="4.4"/>
+<circle class="hole" cx="100" cy="338" r="4.4"/>
+<circle class="hole" cx="100" cy="360" r="4.4"/>
+<circle class="hole" cx="100" cy="382" r="4.4"/>
+<circle class="hole" cx="100" cy="404" r="4.4"/>
+<circle class="hole" cx="100" cy="426" r="4.4"/>
+<circle class="hole" cx="100" cy="448" r="4.4"/>
+<circle class="hole" cx="100" cy="470" r="4.4"/>
+<circle class="hole" cx="100" cy="492" r="4.4"/>
+<circle class="hole" cx="100" cy="514" r="4.4"/>
+<circle class="hole" cx="100" cy="536" r="4.4"/>
+<circle class="hole" cx="100" cy="558" r="4.4"/>
+<circle class="hole" cx="100" cy="580" r="4.4"/>
+<circle class="hole" cx="100" cy="602" r="4.4"/>
+<circle class="hole" cx="78" cy="52" r="4.4"/>
+<circle class="hole" cx="78" cy="74" r="4.4"/>
+<circle class="hole" cx="78" cy="96" r="4.4"/>
+<circle class="hole" cx="78" cy="118" r="4.4"/>
+<circle class="hole" cx="78" cy="140" r="4.4"/>
+<circle class="hole" cx="78" cy="162" r="4.4"/>
+<circle class="hole" cx="78" cy="184" r="4.4"/>
+<circle class="hole" cx="78" cy="206" r="4.4"/>
+<circle class="hole" cx="78" cy="228" r="4.4"/>
+<circle class="hole" cx="78" cy="250" r="4.4"/>
+<circle class="hole" cx="78" cy="272" r="4.4"/>
+<circle class="hole" cx="78" cy="294" r="4.4"/>
+<circle class="hole" cx="78" cy="316" r="4.4"/>
+<circle class="hole" cx="78" cy="338" r="4.4"/>
+<circle class="hole" cx="78" cy="360" r="4.4"/>
+<circle class="hole" cx="78" cy="382" r="4.4"/>
+<circle class="hole" cx="78" cy="404" r="4.4"/>
+<circle class="hole" cx="78" cy="426" r="4.4"/>
+<circle class="hole" cx="78" cy="448" r="4.4"/>
+<circle class="hole" cx="78" cy="470" r="4.4"/>
+<circle class="hole" cx="78" cy="492" r="4.4"/>
+<circle class="hole" cx="78" cy="514" r="4.4"/>
+<circle class="hole" cx="78" cy="536" r="4.4"/>
+<circle class="hole" cx="78" cy="558" r="4.4"/>
+<circle class="hole" cx="78" cy="580" r="4.4"/>
+<circle class="hole" cx="78" cy="602" r="4.4"/>
+<circle class="hole" cx="56" cy="52" r="4.4"/>
+<circle class="hole" cx="56" cy="74" r="4.4"/>
+<circle class="hole" cx="56" cy="96" r="4.4"/>
+<circle class="hole" cx="56" cy="118" r="4.4"/>
+<circle class="hole" cx="56" cy="140" r="4.4"/>
+<circle class="hole" cx="56" cy="162" r="4.4"/>
+<circle class="hole" cx="56" cy="184" r="4.4"/>
+<circle class="hole" cx="56" cy="206" r="4.4"/>
+<circle class="hole" cx="56" cy="228" r="4.4"/>
+<circle class="hole" cx="56" cy="250" r="4.4"/>
+<circle class="hole" cx="56" cy="272" r="4.4"/>
+<circle class="hole" cx="56" cy="294" r="4.4"/>
+<circle class="hole" cx="56" cy="316" r="4.4"/>
+<circle class="hole" cx="56" cy="338" r="4.4"/>
+<circle class="hole" cx="56" cy="360" r="4.4"/>
+<circle class="hole" cx="56" cy="382" r="4.4"/>
+<circle class="hole" cx="56" cy="404" r="4.4"/>
+<circle class="hole" cx="56" cy="426" r="4.4"/>
+<circle class="hole" cx="56" cy="448" r="4.4"/>
+<circle class="hole" cx="56" cy="470" r="4.4"/>
+<circle class="hole" cx="56" cy="492" r="4.4"/>
+<circle class="hole" cx="56" cy="514" r="4.4"/>
+<circle class="hole" cx="56" cy="536" r="4.4"/>
+<circle class="hole" cx="56" cy="558" r="4.4"/>
+<circle class="hole" cx="56" cy="580" r="4.4"/>
+<circle class="hole" cx="56" cy="602" r="4.4"/>
+<rect class="part back" x="304.6" y="301.7" width="360.79999999999995" height="160.59999999999997" rx="3" />
+<rect class="part back usb" x="636.8" y="346.8" width="47.30000000000007" height="70.40000000000003" rx="3" />
+<text class="plbl" x="476.20000000000005" y="375.4" text-anchor="middle">Arduino Nano</text>
+<text class="plbl sm" x="476.20000000000005" y="399.6" text-anchor="middle">USB faces the left edge</text>
+<text class="plbl sm" x="661.0" y="388.6" text-anchor="middle">USB</text>
+<rect class="part back" x="369.5" y="57.5" width="165.0" height="225.5" rx="3" />
+<circle class="part back knob" cx="452" cy="144.4" r="57.2"/>
+<text class="plbl" x="452" y="151.0" text-anchor="middle">KY-040 knob</text>
+<text class="plbl sm" x="452" y="241.2" text-anchor="middle">pins down, knob up</text>
+<rect class="part back" x="574.1" y="196.1" width="63.799999999999955" height="63.79999999999998" rx="3" />
+<circle class="part back knob" cx="606" cy="228" r="19.8"/>
+<text class="plbl sm" x="606" y="175.2" text-anchor="middle">Back</text>
+<rect class="part back" x="102.20000000000003" y="42.1" width="237.5999999999999" height="239.79999999999998" rx="3" />
+<rect class="part back screen" x="113.20000000000003" y="87.2" width="215.5999999999999" height="154.0" rx="3" />
+<text class="plbl" x="221.0" y="170.8" text-anchor="middle">0.96&quot; OLED</text>
+<text class="plbl sm" x="221.0" y="195.0" text-anchor="middle">header along the top</text>
+<rect class="part back" x="537.8" y="482.1" width="114.40000000000009" height="110.0" rx="3" />
+<text class="plbl sm" x="595.0" y="544.8" text-anchor="middle">AHT20+BMP280</text>
+<text class="plbl sm" x="595.0" y="566.8" text-anchor="middle">header on top</text>
+<text class="plbl sm" x="595.0" y="584.4" text-anchor="middle">(upside down)</text>
+<rect class="part back mos" x="134.10000000000002" y="308.3" width="147.39999999999998" height="294.8" rx="3" />
+<rect class="part back tb" x="188.0" y="312.7" width="61.60000000000002" height="25.30000000000001" rx="3" />
+<text class="plbl" x="207.79999999999995" y="417.20000000000005" text-anchor="middle">D4184 MOSFET</text>
+<text class="plbl sm" x="207.79999999999995" y="439.20000000000005" text-anchor="middle">module, taped</text>
+<text class="plbl sm" x="207.79999999999995" y="459.0" text-anchor="middle">flat, terminal up</text>
+<text class="plbl xs" x="207.79999999999995" y="353.40000000000003" text-anchor="middle">TRIG</text>
+<text class="plbl xs" x="234.20000000000005" y="353.40000000000003" text-anchor="middle">GND</text>
+<circle class="part back pad" cx="262.79999999999995" cy="540.4" r="8.36"/>
+<text class="plbl xs" x="237.5" y="547.0" text-anchor="middle">VIN−</text>
+<circle class="part back pad" cx="262.79999999999995" cy="582.2" r="8.36"/>
+<text class="plbl xs" x="237.5" y="588.8000000000001" text-anchor="middle">VIN+</text>
+<circle class="part back pad" cx="152.79999999999995" cy="540.4" r="8.36"/>
+<text class="plbl xs" x="178.09999999999994" y="547.0" text-anchor="middle">OUT−</text>
+<circle class="part back pad" cx="152.79999999999995" cy="582.2" r="8.36"/>
+<text class="plbl xs" x="178.09999999999994" y="588.8000000000001" text-anchor="middle">OUT+</text>
+<rect class="part back tb" x="24.100000000000016" y="338" width="53.899999999999984" height="88" rx="3" />
+<circle class="part back screw" cx="42.79999999999997" cy="360" r="9.24"/>
+<circle class="part back screw" cx="42.79999999999997" cy="404" r="9.24"/>
+<text class="plbl xs" x="49.399999999999984" y="334" text-anchor="middle">VALVE</text>
+<rect class="part back tb" x="24.100000000000016" y="492" width="53.899999999999984" height="88" rx="3" />
+<circle class="part back screw" cx="42.79999999999997" cy="514" r="9.24"/>
+<circle class="part back screw" cx="42.79999999999997" cy="558" r="9.24"/>
+<text class="plbl xs" x="49.399999999999984" y="488" text-anchor="middle">12 V IN</text>
+<circle class="part back diode" cx="100" cy="360" r="9.9"/>
+<circle class="stripe" cx="100" cy="360" r="9.9"/>
+<text class="plbl xs" x="100" y="323.7" text-anchor="middle">diode</text>
+<path class="bare" d="M452.0,272.0 L452.0,294.0 L452.0,316.0" style=""/>
+<path class="bare" d="M430.0,272.0 L430.0,294.0 L430.0,316.0" style=""/>
+<path class="bare" d="M408.0,272.0 L408.0,294.0 L408.0,316.0" style=""/>
+<path class="bare" d="M474.0,272.0 L474.0,250.0 L474.0,228.0 L474.0,206.0 L474.0,184.0 L474.0,162.0 L474.0,140.0 L474.0,118.0 L474.0,96.0 L474.0,74.0 L474.0,52.0 L474.0,30.0" style=""/>
+<path class="bare" d="M232.0,52.0 L232.0,30.0" style=""/>
+<path class="bare" d="M254.0,52.0 L254.0,74.0 L254.0,96.0 L254.0,118.0 L254.0,140.0 L254.0,162.0 L254.0,184.0 L254.0,206.0 L254.0,228.0 L254.0,250.0 L254.0,272.0 L254.0,294.0" style=""/>
+<path class="bare" d="M342.0,448.0 L342.0,470.0 L342.0,492.0 L342.0,514.0 L342.0,536.0 L342.0,558.0 L342.0,580.0 L342.0,602.0 L342.0,624.0" style=""/>
+<path class="bare" d="M100.0,338.0 L100.0,360.0 L78.0,360.0 L56.0,360.0" style=""/>
+<path class="bare" d="M100.0,426.0 L100.0,404.0 L78.0,404.0 L56.0,404.0" style=""/>
+<path class="bare" d="M100.0,514.0 L78.0,514.0 L56.0,514.0" style=""/>
+<path class="bare" d="M100.0,558.0 L78.0,558.0 L56.0,558.0 L56.0,580.0 L56.0,602.0 L56.0,624.0" style=""/>
+<path class="under" d="M518.0,316.0 L518.0,349.0 L210.0,349.0 L210.0,294.0" style=""/>
+<path class="ins" d="M518.0,316.0 L518.0,349.0 L210.0,349.0 L210.0,294.0" style="stroke:var(--n-d7)"/>
+<path class="under" d="M386.0,316.0 L372.8,301.7 L254.0,301.7 L254.0,294.0" style=""/>
+<path class="ins" d="M386.0,316.0 L372.8,301.7 L254.0,301.7 L254.0,294.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M386.0,448.0 L386.0,432.6 L302.4,432.6 L302.4,30.0" style=""/>
+<path class="ins" d="M386.0,448.0 L386.0,432.6 L302.4,432.6 L302.4,30.0" style="stroke:var(--n-5v)"/>
+<path class="under" d="M210.0,52.0 L210.0,78.4 L287.0,78.4 L287.0,412.8 L452.0,412.8 L452.0,448.0" style=""/>
+<path class="ins" d="M210.0,52.0 L210.0,78.4 L287.0,78.4 L287.0,412.8 L452.0,412.8 L452.0,448.0" style="stroke:var(--n-scl)"/>
+<path class="under" d="M188.0,52.0 L188.0,91.6 L273.8,91.6 L273.8,395.2 L474.0,395.2 L474.0,448.0" style=""/>
+<path class="ins" d="M188.0,52.0 L188.0,91.6 L273.8,91.6 L273.8,395.2 L474.0,395.2 L474.0,448.0" style="stroke:var(--n-sda)"/>
+<path class="under" d="M628.0,492.0 L628.0,475.5 L474.0,475.5 L474.0,448.0" style=""/>
+<path class="ins" d="M628.0,492.0 L628.0,475.5 L474.0,475.5 L474.0,448.0" style="stroke:var(--n-sda)"/>
+<path class="under" d="M606.0,492.0 L606.0,481.0 L452.0,481.0 L452.0,448.0" style=""/>
+<path class="ins" d="M606.0,492.0 L606.0,481.0 L452.0,481.0 L452.0,448.0" style="stroke:var(--n-scl)"/>
+<path class="under" d="M562.0,492.0 L562.0,486.5 L386.0,486.5 L386.0,448.0" style=""/>
+<path class="ins" d="M562.0,492.0 L562.0,486.5 L386.0,486.5 L386.0,448.0" style="stroke:var(--n-5v)"/>
+<path class="under" d="M584.0,492.0 L584.0,514.0 L342.0,514.0" style=""/>
+<path class="ins" d="M584.0,492.0 L584.0,514.0 L342.0,514.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M320.0,448.0 L320.0,496.4 L113.2,496.4 L100.0,514.0" style=""/>
+<path class="ins" d="M320.0,448.0 L320.0,496.4 L113.2,496.4 L100.0,514.0" style="stroke:var(--n-12v)"/>
+<path class="under" d="M474.0,316.0 L474.0,305.0 L584.0,305.0 L584.0,250.0" style=""/>
+<path class="ins" d="M474.0,316.0 L474.0,305.0 L584.0,305.0 L584.0,250.0" style="stroke:var(--n-sig)"/>
+<path class="under" d="M496.0,272.0 L540.0,272.0 L540.0,184.0 L628.0,184.0 L628.0,206.0" style=""/>
+<path class="ins" d="M496.0,272.0 L540.0,272.0 L540.0,184.0 L628.0,184.0 L628.0,206.0" style="stroke:var(--n-gnd)"/>
+<path class="under" d="M672.0,624.0 L672.0,206.0 L628.0,206.0" style=""/>
+<path class="ins" d="M672.0,624.0 L672.0,206.0 L628.0,206.0" style="stroke:var(--n-gnd)"/>
+<circle class="pin" cx="628" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D12 · M3</title></circle>
+<circle class="pin" cx="606" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D11 · M4</title></circle>
+<circle class="pin" cx="584" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D10 · M5</title></circle>
+<circle class="pin" cx="562" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D9 · M6</title></circle>
+<circle class="pin" cx="540" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D8 · M7</title></circle>
+<circle class="pin" cx="518" cy="316" r="6.6" style="fill:var(--n-d7)"><title>Nano D7 · M8</title></circle>
+<circle class="pin" cx="496" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano D6 · M9</title></circle>
+<circle class="pin" cx="474" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D5 · M10</title></circle>
+<circle class="pin" cx="452" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D4 · M11</title></circle>
+<circle class="pin" cx="430" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D3 · M12</title></circle>
+<circle class="pin" cx="408" cy="316" r="6.6" style="fill:var(--n-sig)"><title>Nano D2 · M13</title></circle>
+<circle class="pin" cx="386" cy="316" r="6.6" style="fill:var(--n-gnd)"><title>Nano GND (top row) · M14</title></circle>
+<circle class="pin" cx="364" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano RST (top row) · M15</title></circle>
+<circle class="pin" cx="342" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano RX0 · M16</title></circle>
+<circle class="pin" cx="320" cy="316" r="6.6" style="fill:var(--muted)"><title>Nano TX1 · M17</title></circle>
+<circle class="pin" cx="628" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano D13 · S3</title></circle>
+<circle class="pin" cx="606" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano 3V3 · S4</title></circle>
+<circle class="pin" cx="584" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano REF · S5</title></circle>
+<circle class="pin" cx="562" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A0 · S6</title></circle>
+<circle class="pin" cx="540" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A1 · S7</title></circle>
+<circle class="pin" cx="518" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A2 · S8</title></circle>
+<circle class="pin" cx="496" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A3 · S9</title></circle>
+<circle class="pin" cx="474" cy="448" r="6.6" style="fill:var(--n-sda)"><title>Nano A4 · S10</title></circle>
+<circle class="pin" cx="452" cy="448" r="6.6" style="fill:var(--n-scl)"><title>Nano A5 · S11</title></circle>
+<circle class="pin" cx="430" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A6 · S12</title></circle>
+<circle class="pin" cx="408" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano A7 · S13</title></circle>
+<circle class="pin" cx="386" cy="448" r="6.6" style="fill:var(--n-5v)"><title>Nano 5V · S14</title></circle>
+<circle class="pin" cx="364" cy="448" r="6.6" style="fill:var(--muted)"><title>Nano RST (bottom row) · S15</title></circle>
+<circle class="pin" cx="342" cy="448" r="6.6" style="fill:var(--n-gnd)"><title>Nano GND (bottom row) · S16</title></circle>
+<circle class="pin" cx="320" cy="448" r="6.6" style="fill:var(--n-12v)"><title>Nano VIN · S17</title></circle>
+<circle class="pin" cx="496" cy="272" r="6.6" style="fill:var(--n-gnd)"><title>Knob GND · K9</title></circle>
+<circle class="pin" cx="474" cy="272" r="6.6" style="fill:var(--n-5v)"><title>Knob + · K10</title></circle>
+<circle class="pin" cx="452" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob SW · K11</title></circle>
+<circle class="pin" cx="430" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob DT · K12</title></circle>
+<circle class="pin" cx="408" cy="272" r="6.6" style="fill:var(--n-sig)"><title>Knob CLK · K13</title></circle>
+<circle class="pin" cx="628" cy="206" r="6.6" style="fill:var(--n-gnd)"><title>Button leg (GND) · H3</title></circle>
+<circle class="pin" cx="584" cy="250" r="6.6" style="fill:var(--n-sig)"><title>Button leg (D5) · J5</title></circle>
+<circle class="pin" cx="584" cy="206" r="6.6" style="fill:var(--muted)"><title>Button leg (unused) · H5</title></circle>
+<circle class="pin" cx="628" cy="250" r="6.6" style="fill:var(--muted)"><title>Button leg (unused)  · J3</title></circle>
+<circle class="pin" cx="254" cy="52" r="6.6" style="fill:var(--n-gnd)"><title>OLED GND · A20</title></circle>
+<circle class="pin" cx="232" cy="52" r="6.6" style="fill:var(--n-5v)"><title>OLED VCC · A21</title></circle>
+<circle class="pin" cx="210" cy="52" r="6.6" style="fill:var(--n-scl)"><title>OLED SCL · A22</title></circle>
+<circle class="pin" cx="188" cy="52" r="6.6" style="fill:var(--n-sda)"><title>OLED SDA · A23</title></circle>
+<circle class="pin" cx="628" cy="492" r="6.6" style="fill:var(--n-sda)"><title>Sensor SDA · U3</title></circle>
+<circle class="pin" cx="606" cy="492" r="6.6" style="fill:var(--n-scl)"><title>Sensor SCL · U4</title></circle>
+<circle class="pin" cx="584" cy="492" r="6.6" style="fill:var(--n-gnd)"><title>Sensor GND · U5</title></circle>
+<circle class="pin" cx="562" cy="492" r="6.6" style="fill:var(--n-5v)"><title>Sensor VIN · U6</title></circle>
+<circle class="pin" cx="56" cy="360" r="6.6" style="fill:var(--n-valve)"><title>Valve terminal + · O29</title></circle>
+<circle class="pin" cx="56" cy="404" r="6.6" style="fill:var(--n-valve)"><title>Valve terminal − · Q29</title></circle>
+<circle class="pin" cx="56" cy="514" r="6.6" style="fill:var(--n-12v)"><title>Power terminal +12 V · V29</title></circle>
+<circle class="pin" cx="56" cy="558" r="6.6" style="fill:var(--n-gnd)"><title>Power terminal GND · X29</title></circle>
+<circle class="pin" cx="100" cy="360" r="6.6" style="fill:var(--n-valve)"><title>Diode stripe end · O27</title></circle>
+<circle class="pin" cx="100" cy="404" r="6.6" style="fill:var(--n-valve)"><title>Diode plain end · Q27</title></circle>
+<circle class="pin" cx="210" cy="294" r="6.6" style="fill:var(--n-d7)"><title>MOSFET TRIG wire · L22</title></circle>
+<circle class="pin" cx="254" cy="294" r="6.6" style="fill:var(--n-gnd)"><title>MOSFET GND wire · L20</title></circle>
+<circle class="pin" cx="100" cy="514" r="6.6" style="fill:var(--n-12v)"><title>MOSFET VIN+ wire · V27</title></circle>
+<circle class="pin" cx="100" cy="558" r="6.6" style="fill:var(--n-gnd)"><title>MOSFET VIN− wire · X27</title></circle>
+<circle class="pin" cx="100" cy="338" r="6.6" style="fill:var(--n-valve)"><title>MOSFET OUT+ wire · N27</title></circle>
+<circle class="pin" cx="100" cy="426" r="6.6" style="fill:var(--n-valve)"><title>MOSFET OUT− wire · R27</title></circle>
+<text class="pinlbl" x="518" y="336.9" text-anchor="middle">D7</text>
+<text class="pinlbl" x="474" y="336.9" text-anchor="middle">D5</text>
+<text class="pinlbl" x="452" y="336.9" text-anchor="middle">D4</text>
+<text class="pinlbl" x="430" y="336.9" text-anchor="middle">D3</text>
+<text class="pinlbl" x="408" y="336.9" text-anchor="middle">D2</text>
+<text class="pinlbl" x="386" y="336.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="474" y="435.9" text-anchor="middle">A4</text>
+<text class="pinlbl" x="452" y="435.9" text-anchor="middle">A5</text>
+<text class="pinlbl" x="386" y="435.9" text-anchor="middle">5V</text>
+<text class="pinlbl" x="342" y="435.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="320" y="435.9" text-anchor="middle">VIN</text>
+<text class="pinlbl" x="496" y="292.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="474" y="292.9" text-anchor="middle">+</text>
+<text class="pinlbl" x="452" y="292.9" text-anchor="middle">SW</text>
+<text class="pinlbl" x="430" y="292.9" text-anchor="middle">DT</text>
+<text class="pinlbl" x="408" y="292.9" text-anchor="middle">CLK</text>
+<text class="pinlbl" x="254" y="72.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="232" y="72.9" text-anchor="middle">VCC</text>
+<text class="pinlbl" x="210" y="72.9" text-anchor="middle">SCL</text>
+<text class="pinlbl" x="188" y="72.9" text-anchor="middle">SDA</text>
+<text class="pinlbl" x="628" y="479.9" text-anchor="middle">SDA</text>
+<text class="pinlbl" x="606" y="479.9" text-anchor="middle">SCL</text>
+<text class="pinlbl" x="584" y="479.9" text-anchor="middle">GND</text>
+<text class="pinlbl" x="562" y="479.9" text-anchor="middle">VIN</text>
+<text class="pinlbl" x="14.200000000000031" y="365.5" text-anchor="end">+</text>
+<text class="pinlbl" x="14.200000000000031" y="409.5" text-anchor="end">−</text>
+<text class="pinlbl" x="14.200000000000031" y="519.5" text-anchor="end">+12</text>
+<text class="pinlbl" x="14.200000000000031" y="563.5" text-anchor="end">−</text>
+</svg></div>
+    <div class="legend">
+      <span><i class="bare"></i>bare solder trail</span>
+      <span><i style="background:var(--n-12v)"></i>12 V</span>
+      <span><i style="background:var(--n-5v)"></i>5 V</span>
+      <span><i style="background:var(--n-gnd)"></i>GND</span>
+      <span><i style="background:var(--n-sda)"></i>SDA</span>
+      <span><i style="background:var(--n-scl)"></i>SCL</span>
+      <span><i style="background:var(--n-sig)"></i>knob and button</span>
+      <span><i style="background:var(--n-d7)"></i>D7 valve signal</span>
+      <span><i style="background:var(--n-valve)"></i>valve coil</span>
+      <span><i class="fly"></i>wire from the MOSFET module (front)</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="check-h">
+    <h2 id="check-h">Check before you solder</h2>
+    <div class="note"><p><b>Knob pin order.</b> Hold the KY-040 with its pins pointing down toward the Nano. If the labels read <code>GND + SW DT CLK</code> from left to right, it drops straight in, with CLK over D2. If they read the other way, don't solder it yet; the three straight joins won't line up.</p></div>
+    <div class="note"><p><b>Dry fit.</b> Set every part on the board before soldering anything. Module sizes vary between sellers. Keep the Nano, knob, OLED and terminals on the holes shown, and shift the rest if something overlaps.</p></div>
+    <div class="note"><p><b>Nano orientation.</b> USB faces the left edge with the parts side up, so D12 … TX1 is the top row and D13 … VIN is the bottom row. Check that VIN lands on S17 before you solder.</p></div>
+  </section>
+
+  <section aria-labelledby="build-h">
+    <h2 id="build-h">Build order</h2>
+    <ol class="steps">
+      <li><b>Headers.</b> Solder female headers for the Nano (row M and row S, columns 3–17) so the Nano can be swapped. Solder the OLED (A20–A23), the knob (K9–K13) and the sensor (U3–U6) directly. Straighten the knob's bent pins first so it sits flat with the knob up. The sensor goes header up, body hanging down, so it reads upside down.</li>
+      <li><b>Small parts.</b> Fit the Back button on H3, H5, J3 and J5 (only the diagonal legs H3 and J5 get wired, so its orientation doesn't matter). Fit the two screw terminals with their openings facing the right edge. Stand the diode upright: stripe end in O27, plain end in Q27.</li>
+      <li><b>Bare trails on the back.</b> Make the 11 trails listed below with solder bridges or a bit of tinned wire. Check that each one doesn't touch the pad next to it.</li>
+      <li><b>Insulated wires on the back.</b> Solder each one straight onto the pins at both ends. They can cross each other; keep them off the bare trails.</li>
+      <li><b>MOSFET module.</b> Stick it to the board with double-sided foam tape, screw terminal up and away from the solder side. Run its six wires through the landing holes on the front and solder them on the back.</li>
+      <li><b>Test before plugging in the Nano.</b> Use a meter with no power connected: 12 V+ to GND should not beep, 5 V to GND should not beep, and the valve terminals should show the diode. Then power from 12 V without the Nano and check 0 V on the 5 V rail. Fit the Nano and power up.</li>
+    </ol>
+  </section>
+
+  <section class="cols" aria-label="Connection lists">
+    <div class="card">
+      <h2>Bare trails (back)</h2>
+      <ul class="conn"><li><span class="sw" style="background:var(--bare)"></span><b>K11 → M11</b> Knob SW to Nano D4</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>K12 → M12</b> Knob DT to Nano D3</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>K13 → M13</b> Knob CLK to Nano D2</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>K10 → top 5 V rail</b> Knob + up to the 5 V rail (runs under the knob board)</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>A21 → top 5 V rail</b> OLED VCC to the 5 V rail</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>A20 → L20</b> OLED GND down to the MOSFET GND hole (runs under the screen)</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>S16 → bottom GND rail</b> Nano GND (bottom row) down to the GND rail</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>N27 → O29</b> OUT+ hole, diode stripe end and valve +</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>R27 → Q29</b> OUT− hole, diode plain end and valve −</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>V27 → V29</b> VIN+ hole to power terminal +12 V</li>
+<li><span class="sw" style="background:var(--bare)"></span><b>X27 → bottom GND rail</b> VIN− hole to power terminal GND and the GND rail</li></ul>
+    </div>
+    <div class="card">
+      <h2>Insulated wires (back)</h2>
+      <ul class="conn"><li><span class="sw" style="background:var(--n-d7)"></span><b>M8 → L22</b> Nano D7 to the MOSFET TRIG hole</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span><b>M14 → L20</b> Nano GND (top row) to the MOSFET GND hole</li>
+<li><span class="sw" style="background:var(--n-5v)"></span><b>S14 → top 5 V rail</b> Nano 5V up to the 5 V rail</li>
+<li><span class="sw" style="background:var(--n-scl)"></span><b>A22 → S11</b> OLED SCL to Nano A5</li>
+<li><span class="sw" style="background:var(--n-sda)"></span><b>A23 → S10</b> OLED SDA to Nano A4</li>
+<li><span class="sw" style="background:var(--n-sda)"></span><b>U3 → S10</b> Sensor SDA to Nano A4</li>
+<li><span class="sw" style="background:var(--n-scl)"></span><b>U4 → S11</b> Sensor SCL to Nano A5</li>
+<li><span class="sw" style="background:var(--n-5v)"></span><b>U6 → S14</b> Sensor VIN to Nano 5V</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span><b>U5 → V16</b> Sensor GND to the GND trail at V16</li>
+<li><span class="sw" style="background:var(--n-12v)"></span><b>S17 → V27</b> Nano VIN to the +12 V hole</li>
+<li><span class="sw" style="background:var(--n-sig)"></span><b>M10 → J5</b> Nano D5 to the Back button</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span><b>K9 → H3</b> Knob GND to the Back button's GND leg</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span><b>bottom GND rail → H3</b> GND rail up the left edge to the Back button</li></ul>
+      <h2 style="margin-top:16px">MOSFET module wires (front)</h2>
+      <ul class="conn"><li><span class="sw" style="background:var(--n-d7)"></span>Module TRIG/PWM screw to hole L22</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span>Module GND screw to hole L20</li>
+<li><span class="sw" style="background:var(--n-12v)"></span>Module VIN+ to hole V27</li>
+<li><span class="sw" style="background:var(--n-gnd)"></span>Module VIN− to hole X27</li>
+<li><span class="sw" style="background:var(--n-valve)"></span>Module OUT+ to hole N27</li>
+<li><span class="sw" style="background:var(--n-valve)"></span>Module OUT− to hole R27</li></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="why-h">
+    <h2 id="why-h">Why it's laid out this way</h2>
+    <ul class="steps" style="padding-left:20px;display:grid;gap:8px;margin:0">
+      <li>The knob's SW, DT and CLK pins sit directly above D4, D3 and D2, so those three joins are one solder blob each.</li>
+      <li>The OLED is on the 5 V rail with one blob. The knob's + reaches the rail with a straight trail under the knob board.</li>
+      <li>The sensor sits at the USB end, as far as possible from the Nano's regulator (at the VIN end) and the MOSFET, so their heat doesn't skew the humidity reading.</li>
+      <li>All 12 V parts sit on the right: the MOSFET, both terminals and the diode. 12 V never runs past the Nano's 5 V or analog pins.</li>
+      <li>The diode sits upright between the valve terminal pins, which keeps it short and right at the coil connection.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+  (function () {
+    var f = document.getElementById("btn-front"), b = document.getElementById("btn-back");
+    function show(side) {
+      var back = side === "back";
+      f.setAttribute("aria-pressed", String(!back)); b.setAttribute("aria-pressed", String(back));
+      document.getElementById("view-front").hidden = back; document.getElementById("view-back").hidden = !back;
+      document.getElementById("hint-front").hidden = back; document.getElementById("hint-back").hidden = !back;
+      try { localStorage.setItem("perfboard-side", side); } catch (e) {}
+    }
+    f.addEventListener("click", function () { show("front"); });
+    b.addEventListener("click", function () { show("back"); });
+    try { if (localStorage.getItem("perfboard-side") === "back" || location.hash === "#back") show("back"); } catch (e) {}
+  })();
+</script>
+</body>
+</html>
